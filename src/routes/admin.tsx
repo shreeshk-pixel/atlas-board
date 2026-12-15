@@ -47,17 +47,18 @@ function AdminPage() {
   }
   if (access.kind !== "admin") {
     return (
-      <main className="grid min-h-screen place-items-center px-4">
-        <div className="max-w-md space-y-4 border border-border bg-surface p-6">
-          <Mark kicker="Admin site" title="Wrong login" />
+      <AccessLayout>
+        <div className="access-form">
+          <Mark kicker="Admin access" title="Admin login required" />
           <p className="text-sm text-muted">
             {access.kind === "cadet"
-              ? "That is a normal account. Admin is a different login, so you cannot change invites or keys from here."
+              ? "You’re signed in as a cadet. Switch accounts to manage invites and shared keys."
               : "This account cannot open the admin site."}
           </p>
           <GhostButton onClick={() => signOut("/admin")}>Use a different login</GhostButton>
+          <Link to="/" className="portal-link">Back to your board</Link>
         </div>
-      </main>
+      </AccessLayout>
     );
   }
   return <AdminApp />;

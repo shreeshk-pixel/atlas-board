@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, ArrowRight, ArrowUpRight, CalendarCheck, CalendarDays, CalendarPlus, Check, Circle, CircleCheck,
+  Activity, ArrowRight, ArrowUpRight, CalendarDays, CalendarPlus, Check, Circle, CircleCheck,
   ChevronLeft, ChevronRight, ChevronDown, Clock3, FileUp, GraduationCap, KeyRound,
-  ListChecks, Minus, NotebookPen, Orbit, Plus, Send, Sparkles, Trash2, X,
+  ListChecks, Minus, NotebookPen, Orbit, Pencil, Play, Plus, Send, Sparkles, Trash2, X,
 } from "lucide-react";
-import { BoardShell, Metric, type Tab } from "./board-shell";
+import { BoardShell, type Tab } from "./board-shell";
 import {
   addAssignment,
   addCourse,
@@ -28,7 +28,9 @@ import {
   updateCourse,
 } from "@/lib/atlas/server";
 import { Card, Field, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
-import { FocusDock, formatFocus, type FocusActive, type FocusRecent } from "./focus-dock";
+import { AcademicOrbit, FocusWeek } from "./telemetry";
+import { formatFocus, type Activity as FocusActivity } from "@/lib/atlas/activity";
+import { FocusDock, type FocusControl, type FocusActive, type FocusRecent } from "./focus-dock";
 
 type ClassRow = { id: string; day: string; time: string; subject: string; room: string };
 type CountRow = { subject: string; attended: number; held: number };
@@ -144,8 +146,9 @@ function SubjectCard({
     setHeld(String(group.held));
   }, [group.name, group.attended, group.held]);
   return (
-    <Card className="space-y-3">
-      <div className="flex items-start gap-3">
+    <Card className="subject-card space-y-3">
+      <div className="flex items-center gap-3">
+        <span className="subject-initial">{group.name.slice(0, 1).toUpperCase()}</span>
         <input
           className={inputClass}
           value={name}
@@ -161,6 +164,11 @@ function SubjectCard({
         >
           <Trash2 className="size-4" />
         </button>
+      </div>
+      <div className="subject-rate">
+        <span>Attendance</span>
+        <div><i style={{ width: group.held ? `${100 * group.attended / group.held}%` : 0 }} /></div>
+        {group.held ? `${Math.round(100 * group.attended / group.held)}%` : "—"}
       </div>
       <DayPicks
         days={group.days}
@@ -399,6 +407,17 @@ function labelIso(iso: string, includeWeekday = true) {
   });
 }
 
+function Deadline({ row }: { row: Assignment }) {
+  const days = daysUntil(row.due);
+  const tone = row.done ? "finished" : days < 0 ? "late" : days <= 1 ? "soon" : "";
+  const date = days === 0 ? "Today" : days === 1 ? "Tomorrow" : labelIso(row.due, false);
+  return (
+    <time dateTime={row.due} className={tone} title={row.due}>
+      {row.done ? "Done" : date}
+    </time>
+  );
+}
+
 function visibleChat(content: string) {
   return content.split("\n\n<<atlas-files>>\n")[0];
 }
@@ -457,6 +476,9 @@ function resizeImage(file: File) {
 }
 
 export function CadetApp({ displayName }: { displayName: string }) {
+  const [taskFilter, setTaskFilter] = useState<"All" | "Open" | "Completed">("All");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [weekday, setWeekday] = useState("All");
   const [tab, setTab] = useState<Tab>("overview");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -479,6 +501,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
   const [topics, setTopics] = useState<string[]>([]);
   const [topicDraft, setTopicDraft] = useState("");
   const [plan, setPlan] = useState("");
+  const questionInput = useRef<HTMLInputElement>(null);
   const [question, setQuestion] = useState("");
   const [chatFiles, setChatFiles] = useState<PendingFile[]>([]);
   const [noteFiles, setNoteFiles] = useState<PendingFile[]>([]);
@@ -496,6 +519,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
   const [skipped, setSkipped] = useState<{ day: string; label: string; tab: string } | null>(null);
   const [pulseOn, setPulseOn] = useState(true);
   const [marks, setMarks] = useState<PulseMark[]>([]);
+  const focus = useRef<FocusControl>(null);
+  const [activity, setActivity] = useState<FocusActivity | null>(null);
   const [focusActive, setFocusActive] = useState<FocusActive | null>(null);
   const [focusRecent, setFocusRecent] = useState<FocusRecent[]>([]);
   const [focusTotals, setFocusTotals] = useState<{ label: string; focusMs: number }[]>([]);
@@ -515,6 +540,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
     setPulseOn(board.pulse.enabled);
     setMarks(board.pulse.marks);
     setFocusActive(board.focus.active);
+    setActivity(board.activity);
     setFocusRecent(board.focus.recent);
     setFocusTotals(board.focus.totals);
     setAttendanceRows(board.attendance);
@@ -690,6 +716,19 @@ export function CadetApp({ displayName }: { displayName: string }) {
     }
   }
 
+  function navigate(tab: Tab) {
+    setTaskFilter("All");
+    setWeekday("All");
+    setEditing(null);
+    setTab(tab);
+    window.scrollTo(0, 0);
+  }
+
+  const priority = brief.tab === "assignments" && brief.thing !== "New assignment"
+    ? upcoming.find((row) => row.title === brief.thing)
+    : null;
+  const filteredTasks = assignments.filter((row) => taskFilter === "All" || row.done === (taskFilter === "Completed"));
+  const visibleGroups = subjectGroups.filter((group) => weekday === "All" || group.days.includes(weekday));
   const doneCount = assignments.filter((row) => row.done).length;
   const courseCount = courses.filter((course) => course.name.trim()).length;
   const todayFocus = pulseOn
@@ -700,9 +739,10 @@ export function CadetApp({ displayName }: { displayName: string }) {
     <BoardShell
       name={displayName}
       tab={tab}
-      onSelect={setTab}
+      onSelect={navigate}
       focus={
         <FocusDock
+          ref={focus}
           courses={courses}
           assignments={assignments}
           active={focusActive}
@@ -723,38 +763,47 @@ export function CadetApp({ displayName }: { displayName: string }) {
               <div className="eyebrow"><Orbit size={16} /> {brief.kicker}</div>
               <h2>{brief.line}</h2>
               <p>{brief.detail}</p>
-              <PrimaryButton onClick={() => setTab(brief.tab)}>
-                {brief.cta} <ArrowRight size={17} />
-              </PrimaryButton>
+              <div className="brief-actions">
+                {priority && !focusActive ? (
+                  <>
+                    <PrimaryButton onClick={() => focus.current?.prepare(priority.id)}>
+                      <Play size={15} fill="currentColor" /> Focus on this
+                    </PrimaryButton>
+                    <button type="button" className="brief-link" onClick={() => navigate(brief.tab)}>
+                      Assignments <ArrowUpRight size={16} />
+                    </button>
+                  </>
+                ) : (
+                  <PrimaryButton onClick={() => navigate(brief.tab)}>
+                    {brief.cta} <ArrowRight size={17} />
+                  </PrimaryButton>
+                )}
+              </div>
             </div>
           </section>
           {skipped ? <p className="text-sm text-muted">{skipSentence(skipped.day, skipped.label)}</p> : null}
 
-          <div className="metrics">
-            <Metric
-              icon={GraduationCap}
-              title="CGPA"
-              value={score}
-              detail={`${courseCount} course${courseCount === 1 ? "" : "s"}`}
-              fraction={Number(score) / 10 || 0}
-              onClick={() => setTab("academics")}
+          <div className={pulseOn && activity ? "instruments" : "instruments single"}>
+            <AcademicOrbit
+              navigate={navigate}
+              metrics={[
+                {
+                  label: "CGPA", value: score, fraction: Number(score) / 10 || 0, tab: "academics",
+                  detail: `Academics · ${courseCount} course${courseCount === 1 ? "" : "s"}`,
+                },
+                {
+                  label: "Attendance", value: totalHeld ? `${Math.round((100 * totalAttended) / totalHeld)}%` : "—",
+                  fraction: totalHeld ? totalAttended / totalHeld : 0, tab: "timetable",
+                  detail: `Timetable · ${totalAttended} of ${totalHeld} classes`,
+                },
+                {
+                  label: "Assignments", value: assignments.length ? `${doneCount}/${assignments.length}` : "—",
+                  fraction: assignments.length ? doneCount / assignments.length : 0, tab: "assignments",
+                  detail: `Assignments · ${assignments.length - doneCount} open`,
+                },
+              ]}
             />
-            <Metric
-              icon={CalendarCheck}
-              title="Attendance"
-              value={totalHeld ? `${Math.round((100 * totalAttended) / totalHeld)}%` : "—"}
-              detail={`${totalAttended} of ${totalHeld} classes`}
-              fraction={totalHeld ? totalAttended / totalHeld : 0}
-              onClick={() => setTab("timetable")}
-            />
-            <Metric
-              icon={ListChecks}
-              title="Assignments"
-              value={assignments.length ? `${doneCount}/${assignments.length}` : "—"}
-              detail={`${assignments.length - doneCount} open`}
-              fraction={assignments.length ? doneCount / assignments.length : 0}
-              onClick={() => setTab("assignments")}
-            />
+            {pulseOn && activity && <FocusWeek activity={activity} />}
           </div>
 
           <div className="daily-grid">
@@ -779,7 +828,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 <div className="empty">
                   <CalendarPlus />
                   <p>{subjectGroups.length ? "No classes scheduled for this day." : "Your timetable is empty."}</p>
-                  <button type="button" onClick={() => setTab("timetable")}>Open timetable <ArrowRight size={15} /></button>
+                  <button type="button" onClick={() => navigate("timetable")}>Open timetable <ArrowRight size={15} /></button>
                 </div>
               ) : (
                 attendClasses.map((row) => {
@@ -825,7 +874,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
             <Card className="deadlines">
               <div className="panel-heading">
                 <h2><Clock3 size={20} />Due next</h2>
-                <button type="button" onClick={() => setTab("assignments")} className="text-link">
+                <button type="button" onClick={() => navigate("assignments")} className="text-link">
                   View all <ArrowUpRight size={15} />
                 </button>
               </div>
@@ -833,7 +882,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 <div className="empty">
                   <ListChecks />
                   <p>No open assignments.</p>
-                  <button type="button" onClick={() => setTab("assignments")}>Open assignments <ArrowRight size={15} /></button>
+                  <button type="button" onClick={() => navigate("assignments")}>Open assignments <ArrowRight size={15} /></button>
                 </div>
               ) : (
                 upcoming.map((row) => {
@@ -843,18 +892,15 @@ export function CadetApp({ displayName }: { displayName: string }) {
                         return key === row.subject.trim().toLowerCase() || key === row.title.trim().toLowerCase();
                       })
                     : null;
-                  const days = daysUntil(row.due);
                   return (
-                    <button type="button" key={row.id} className="deadline" onClick={() => setTab("assignments")}>
+                    <button type="button" key={row.id} className="deadline" onClick={() => navigate("assignments")}>
                       <span>
                         <span className="font-medium">{row.title || "Untitled assignment"}</span>
                         <span className="block text-xs text-muted">
                           {[row.subject, recorded && formatFocus(recorded.focusMs)].filter(Boolean).join(" · ")}
                         </span>
                       </span>
-                      <time dateTime={row.due} className={days < 0 ? "late" : days <= 1 ? "soon" : ""}>
-                        {days === 0 ? "Today" : days === 1 ? "Tomorrow" : labelIso(row.due, false)}
-                      </time>
+                      <Deadline row={row} />
                     </button>
                   );
                 })
@@ -882,7 +928,11 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 </ul>
               )}
               {focusTotals.slice(0, 4).map((row) => (
-                <p key={row.label} className="text-sm text-muted">{row.label} · {formatFocus(row.focusMs)}</p>
+                <div key={row.label} className="subject-rate">
+                  <p>{row.label}</p>
+                  <div><i style={{ width: `${100 * row.focusMs / focusTotals[0].focusMs}%` }} /></div>
+                  {formatFocus(row.focusMs)}
+                </div>
               ))}
               {continuity ? <p className="text-sm text-muted">{continuity}</p> : null}
               {focusGap ? <p className="text-sm text-muted">{focusGap}</p> : null}
@@ -892,7 +942,21 @@ export function CadetApp({ displayName }: { displayName: string }) {
       ) : null}
 
       {!loading && tab === "timetable" ? (
-        <div className="space-y-4">
+        <div className="space-y-4 timetable-page">
+          <section className="panel schedule">
+            <div className="panel-heading">
+              <h2><CalendarDays size={20} />Weekly schedule</h2>
+              <span className="text-sm text-muted">{subjectGroups.length} subjects</span>
+            </div>
+            <div className="weekdays" role="group" aria-label="Filter by weekday">
+              {["All", ...DAYS].map((day) => (
+                <button type="button" key={day} aria-pressed={weekday === day} onClick={() => setWeekday(day)}>
+                  <span>{day}</span>
+                  <strong>{day === "All" ? subjectGroups.length : subjectsOn(classes, day).length}</strong>
+                </button>
+              ))}
+            </div>
+          </section>
           <details className="panel disclosure">
             <summary><FileUp size={19} />Import timetable<ChevronDown size={18} /></summary>
             <div className="space-y-3 px-4 pb-5 sm:px-5">
@@ -1041,6 +1105,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 onClick={() =>
                   void run(async () => {
                     await commitSubject("", draftSubject, draftDays, draftAttended, draftHeld);
+                  setWeekday("All");
                     setDraftSubject("");
                     setDraftDays([]);
                     setDraftAttended("");
@@ -1053,8 +1118,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
             </div>
           </details>
           <div className="grid gap-4 lg:grid-cols-2">
-            {subjectGroups.length === 0 ? <p className="text-sm text-muted">No subjects yet.</p> : null}
-            {subjectGroups.map((group) => (
+            {visibleGroups.length === 0 ? <p className="text-sm text-muted">{weekday === "All" ? "No subjects yet." : `No classes on ${weekday}.`}</p> : null}
+            {visibleGroups.map((group) => (
               <SubjectCard
                 key={group.key}
                 group={group}
@@ -1076,13 +1141,28 @@ export function CadetApp({ displayName }: { displayName: string }) {
 
       {!loading && tab === "assignments" ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted">{assignments.length - doneCount} open · {doneCount} completed</p>
+          <section className="panel mission-strip">
+            <div className="eyebrow"><ListChecks size={17} />Assignment progress</div>
+            <h2>{doneCount} of {assignments.length} completed</h2>
+            <progress max={Math.max(1, assignments.length)} value={doneCount} aria-label="Completed assignments" />
+          </section>
+          <div className="task-tools">
+            <div role="group" aria-label="Filter assignments">
+              {(["All", "Open", "Completed"] as const).map((filter) => (
+                <button key={filter} type="button" aria-pressed={filter === taskFilter}
+                  onClick={() => { setTaskFilter(filter); setEditing(null); }}>
+                  {filter}
+                </button>
+              ))}
+            </div>
             <PrimaryButton
+              ariaLabel="Add assignment"
               disabled={busy}
               onClick={() =>
                 run(async () => {
                   const created = await addAssignment();
+                  setTaskFilter("All");
+                  setEditing(created.id);
                   setAssignments((rows) => [
                     {
                       id: created.id,
@@ -1096,79 +1176,93 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 })
               }
             >
-              <Plus className="size-4" /> Add assignment
+              <Plus className="size-4" /> Add<span>assignment</span>
             </PrimaryButton>
           </div>
           {assignments.length === 0 ? <Card className="empty"><ListChecks /><p>No assignments yet. Add one to track its deadline.</p></Card> : null}
-          {assignments.map((row) => (
-            <Card
-              key={row.id}
-              className={`assignment-row ${pulseOn && row.done ? "opacity-60" : ""}`}
-            >
-              <button
-                type="button"
-                aria-label={row.done ? "Mark open" : "Mark done"}
-                onClick={() => {
-                  const done = !row.done;
-                  const next = { ...row, done };
-                  setAssignments((rows) => rows.map((item) => (item.id === row.id ? next : item)));
-                  if (done) keepMark("assignment_done", next.id, next.title);
-                  else setMarks((rows) => rows.filter((item) => !(item.kind === "assignment_done" && item.refId === next.id)));
-                  void updateAssignment({ data: next });
-                }}
-                className="icon-button hover:text-mint"
-              >
-                {row.done ? <CircleCheck size={24} className="text-mint" /> : <Circle size={24} />}
-              </button>
-              <Field label="Assignment">
-                <input
-                  className={inputClass}
-                  value={row.title}
-                  onChange={(event) => {
-                    const title = event.target.value;
-                    setAssignments((rows) => rows.map((item) => (item.id === row.id ? { ...item, title } : item)));
-                  }}
-                  onBlur={(event) => void updateAssignment({ data: { ...row, title: event.target.value } })}
-                />
-              </Field>
-              <Field label="Subject">
-                <input
-                  className={inputClass}
-                  placeholder="Subject"
-                  value={row.subject}
-                  onChange={(event) => {
-                    const subject = event.target.value;
-                    setAssignments((rows) => rows.map((item) => (item.id === row.id ? { ...item, subject } : item)));
-                  }}
-                  onBlur={(event) => void updateAssignment({ data: { ...row, subject: event.target.value } })}
-                />
-              </Field>
-              <Field label="Due date">
-                <input
-                  className={inputClass}
-                  type="date"
-                  value={row.due}
-                  onChange={(event) => {
-                    const due = event.target.value;
-                    const next = { ...row, due };
+          {assignments.length > 0 && !filteredTasks.length && <Card className="empty"><ListChecks />No {taskFilter.toLowerCase()} assignments.</Card>}
+          {filteredTasks.map((row) => (
+            <Card key={row.id} className={`task-card ${row.done ? "completed" : ""}`}>
+              <div className="task-head">
+                <button
+                  type="button"
+                  aria-label={row.done ? "Mark open" : "Mark done"}
+                  onClick={() => {
+                    const done = !row.done;
+                    const next = { ...row, done };
+                    if (editing === row.id && taskFilter !== "All") setEditing(null);
                     setAssignments((rows) => rows.map((item) => (item.id === row.id ? next : item)));
+                    if (done) keepMark("assignment_done", next.id, next.title);
+                    else setMarks((rows) => rows.filter((item) => !(item.kind === "assignment_done" && item.refId === next.id)));
                     void updateAssignment({ data: next });
                   }}
-                />
-              </Field>
-              <button
-                type="button"
-                aria-label="Delete assignment"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
-                onClick={() =>
-                  run(async () => {
-                    await deleteAssignment({ data: row.id });
-                    setAssignments((rows) => rows.filter((item) => item.id !== row.id));
-                  })
-                }
-              >
-                <Trash2 className="size-4" />
-              </button>
+                  className="icon-button hover:text-mint"
+                >
+                  {row.done ? <CircleCheck size={24} className="text-mint" /> : <Circle size={24} />}
+                </button>
+                <button type="button" className="task-details" aria-expanded={editing === row.id}
+                  onClick={() => setEditing(editing === row.id ? null : row.id)}>
+                  <span>
+                    <strong>{row.title || "Untitled assignment"}</strong>
+                    <small>{row.subject || "No subject"}</small>
+                  </span>
+                  <Deadline row={row} />
+                  {editing === row.id ? <ChevronDown size={17} /> : <Pencil size={15} />}
+                </button>
+              </div>
+              {editing === row.id && (
+                <div className="task-editor">
+                  <Field label="Assignment">
+                    <input
+                      className={inputClass}
+                      value={row.title}
+                      onChange={(event) => {
+                        const title = event.target.value;
+                        setAssignments((rows) => rows.map((item) => (item.id === row.id ? { ...item, title } : item)));
+                      }}
+                      onBlur={(event) => void updateAssignment({ data: { ...row, title: event.target.value } })}
+                    />
+                  </Field>
+                  <Field label="Subject">
+                    <input
+                      className={inputClass}
+                      placeholder="Subject"
+                      value={row.subject}
+                      onChange={(event) => {
+                        const subject = event.target.value;
+                        setAssignments((rows) => rows.map((item) => (item.id === row.id ? { ...item, subject } : item)));
+                      }}
+                      onBlur={(event) => void updateAssignment({ data: { ...row, subject: event.target.value } })}
+                    />
+                  </Field>
+                  <Field label="Due date">
+                    <input
+                      className={inputClass}
+                      type="date"
+                      value={row.due}
+                      onChange={(event) => {
+                        const due = event.target.value;
+                        const next = { ...row, due };
+                        setAssignments((rows) => rows.map((item) => (item.id === row.id ? next : item)));
+                        void updateAssignment({ data: next });
+                      }}
+                    />
+                  </Field>
+                  <button
+                    type="button"
+                    aria-label="Delete assignment"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
+                    onClick={() =>
+                      run(async () => {
+                        await deleteAssignment({ data: row.id });
+                        setAssignments((rows) => rows.filter((item) => item.id !== row.id));
+                      })
+                    }
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+              )}
             </Card>
           ))}
         </div>
@@ -1176,16 +1270,11 @@ export function CadetApp({ displayName }: { displayName: string }) {
 
       {!loading && tab === "academics" ? (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">Course grades</h2>
-              <p className="text-sm text-muted">VTU points. S is 10, then 9 down to F at 0.</p>
-            </div>
-            <div className="text-right">
-              <div className="text-sm font-medium text-muted">CGPA</div>
-              <div className="text-4xl font-medium tabular-nums tracking-tight">{score}</div>
-            </div>
-          </div>
+          <section className="panel mission-strip grades">
+            <div className="eyebrow"><GraduationCap size={18} />Semester grades</div>
+            <h2>{score} <small>CGPA</small></h2>
+            <p>{courseCount} courses · {courses.reduce((total, row) => total + (row.name.trim() ? row.credits : 0), 0)} credits</p>
+          </section>
           <details className="panel disclosure">
             <summary><FileUp size={19} />Import course grades<ChevronDown size={18} /></summary>
             <div className="space-y-3 px-4 pb-5 sm:px-5">
@@ -1264,6 +1353,10 @@ export function CadetApp({ displayName }: { displayName: string }) {
           </PrimaryButton>
           {courses.map((row) => (
             <Card key={row.id} className="course-row">
+              <div className="grade-bar">
+                <span>{row.grade ? `${POINTS[row.grade]} / 10 points` : "Ungraded"}</span>
+                <div>{Array.from({ length: 10 }, (_, i) => <i key={i} className={i < POINTS[row.grade] ? "filled" : ""} />)}</div>
+              </div>
               <Field label="Course">
                 <input
                   className={inputClass}
@@ -1339,10 +1432,17 @@ export function CadetApp({ displayName }: { displayName: string }) {
             <p className="text-sm text-muted">Attach a PDF, PowerPoint, Word file, text, or a photo.</p>
             <div className="chat-log space-y-3">
               {chat.length === 0 ? (
-                <div className="grid h-full place-content-center justify-items-center gap-3 text-center">
-                  <Orbit size={42} strokeWidth={1.3} className="text-primary" />
-                  <h3 className="text-xl font-semibold">Ask ATLAS</h3>
-                  <p className="max-w-sm text-muted">Ask about a topic or attach your study material.</p>
+                <div className="ai-welcome">
+                  <Orbit size={42} strokeWidth={1.3} />
+                  <h3>What are you studying?</h3>
+                  <div>
+                    {["Quiz me on", "Explain", "Give me an example of"].map((prompt) => (
+                      <button type="button" key={prompt} onClick={() => {
+                        setQuestion(`${prompt} ${brief.tab === "assignments" ? brief.line : ""}`);
+                        questionInput.current?.focus();
+                      }}>{prompt}…</button>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 chat.map((message) => (
@@ -1385,6 +1485,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
             <div className="chat-compose">
               <input
                 className={inputClass}
+                ref={questionInput}
                 placeholder="Ask ATLAS"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
@@ -1620,9 +1721,10 @@ export function CadetApp({ displayName }: { displayName: string }) {
             </PrimaryButton>
           </Card>
           <Card className="space-y-3">
-            <h2 className="tool-title"><Activity size={20} />PULSE</h2>
+            <div className="pulse-art"><Activity size={30} /></div>
+            <h2 className="tool-title">Semester pulse</h2>
             <p className="text-sm text-muted">
-              A quiet record of finished work, recorded focus, and anything still unfinished. Turning it off only hides that layer.
+              Show your focus streak, weekly activity and recent milestones on the overview. Hiding them keeps your history intact.
             </p>
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
@@ -1634,7 +1736,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   void setPulseEnabled({ data: enabled });
                 }}
               />
-              Show PULSE
+              Show semester pulse
             </label>
           </Card>
         </div>

@@ -9,8 +9,8 @@ import {
   saveSharedAi,
   setCadetDisabled,
 } from "@/lib/atlas/server";
-import { KeyRound, LogOut, Ticket, UsersRound } from "lucide-react";
-import { Brand, Card, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
+import { ShieldCheck, KeyRound, LogOut, Ticket, UsersRound } from "lucide-react";
+import { Brand, Card, Field, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
 
 type Invite = {
   id: string;
@@ -105,14 +105,16 @@ export function AdminApp() {
       </header>
       <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
         {error ? <Notice>{error}</Notice> : null}
-        <p className="text-sm text-muted">
-          This login cannot open anyone’s timetable, grades, notes, or chats. Your own cadet account stays in the app.
-        </p>
+        <section className="panel mission-strip admin-summary">
+          <div className="eyebrow"><ShieldCheck size={17} />Admin access</div>
+          <h2>{cadets.filter((row) => !row.disabled).length} active · {invites.filter((row) => !row.revoked && !row.used_name).length} unused invites</h2>
+          <p>Cadets’ study data stays private.</p>
+        </section>
 
         {panel === "invites" ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-3xl font-semibold tracking-tight">Invite codes</h1>
+              <h1 className="text-2xl font-semibold tracking-tight">Invite codes</h1>
               <PrimaryButton
                 disabled={busy}
                 onClick={() =>
@@ -173,14 +175,14 @@ export function AdminApp() {
 
         {panel === "cadets" ? (
           <div className="space-y-4">
-            <h1 className="text-3xl font-semibold tracking-tight">Cadets</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Cadets</h1>
             {cadets.length === 0 ? <p className="text-sm text-muted">Nobody has signed up yet.</p> : null}
             {cadets.map((cadet) => (
               <Card key={cadet.user_id} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="text-lg text-fg">{cadet.display_name}</div>
-                    <p className="text-sm text-muted">{cadet.disabled ? "Disabled" : "Active"}</p>
+                    <p className={cadet.disabled ? "text-sm text-rose" : "text-sm text-mint"}>{cadet.disabled ? "Disabled" : "Active"}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <GhostButton
@@ -270,14 +272,16 @@ export function AdminApp() {
         ) : null}
 
         {panel === "key" ? (
-          <Card className="max-w-xl space-y-3">
-            <h1 className="text-3xl font-semibold tracking-tight">Shared key</h1>
+          <Card className="space-y-3">
+            <h1 className="text-2xl font-semibold tracking-tight">Shared key</h1>
             <p className="text-sm text-muted">
               Cadets never see this key. It is used only when they have not saved their own.
               {configured && hint ? ` Current key ends in ${hint}.` : " No shared key yet."}
             </p>
-            <input aria-label="API endpoint" className={inputClass} value={endpoint} onChange={(event) => setEndpoint(event.target.value)} />
-            <input aria-label="Model" className={inputClass} value={model} onChange={(event) => setModel(event.target.value)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="API endpoint"><input className={inputClass} value={endpoint} onChange={(event) => setEndpoint(event.target.value)} /></Field>
+              <Field label="Model"><input className={inputClass} value={model} onChange={(event) => setModel(event.target.value)} /></Field>
+            </div>
             <input
               className={inputClass}
               type="password"

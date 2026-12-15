@@ -4,6 +4,7 @@ import { hashPassword } from "better-auth/crypto";
 import { auth } from "@/lib/auth/server";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, type Sql } from "@/lib/db";
+import { focusActivity } from "./activity";
 import { loginEnabled } from "./gate";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
@@ -581,6 +582,13 @@ export const loadBoard = createServerFn({ method: "GET" })
       select enabled from pulse_prefs where user_id = ${context.userId}
     `;
     const focus = await focusBundle(sql, context.userId);
+    // Group by the session's start date in the same time zone as attendance.
+    const daily = await sql<{ day: string; ms: number }>`
+      select to_char(started_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD') as day, sum(focus_ms) as ms
+      from focus_sessions
+      where user_id = ${context.userId} and focus_ms > 0 and status <> 'cancelled'
+      group by 1
+    `;
     const attendance = await sql<{ class_id: string; day: string; status: string }>`
       select class_id, day, status from attendance where user_id = ${context.userId}
     `;
@@ -610,6 +618,7 @@ export const loadBoard = createServerFn({ method: "GET" })
         sharedAvailable: Boolean(shared[0]?.api_key),
       },
       focus,
+      activity: focusActivity(today, daily.map(({ day, ms }) => ({ day, ms: Number(ms) }))),
       attendance: attendance
         .filter((row) => row.status === "present" || row.status === "absent" || row.status === "none")
         .map((row) => ({ classId: row.class_id, day: row.day, status: row.status as "present" | "absent" | "none" })),

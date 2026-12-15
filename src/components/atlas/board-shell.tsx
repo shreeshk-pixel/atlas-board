@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   CalendarDays, CalendarRange, ClipboardCheck, GraduationCap, LayoutDashboard,
-  LogOut, Settings2, Sparkles, type LucideIcon,
+  LogOut, Settings2, Sparkles,
 } from "lucide-react";
 import { signOut } from "@/lib/auth/client";
 import { loginEnabled } from "@/lib/atlas/gate";
@@ -28,6 +28,10 @@ export function BoardShell({ tab, onSelect, name, focus, children }: {
   const now = new Date();
   const date = now.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
   const weekday = now.toLocaleDateString("en-IN", { weekday: "long" });
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const first = name.trim().split(/\s+/)[0];
+  const title = tab === "overview" && first ? <>{greeting}, <span>{first}</span></> : tabs[tab].label;
   const navItem = (id: Tab) => {
     const { label, icon: Icon } = tabs[id];
     return (
@@ -37,10 +41,7 @@ export function BoardShell({ tab, onSelect, name, focus, children }: {
         className={`nav-item nav-${id}`}
         aria-current={tab === id ? "page" : undefined}
         aria-label={label}
-        onClick={() => {
-          onSelect(id);
-          window.scrollTo(0, 0);
-        }}
+        onClick={() => onSelect(id)}
       >
         <Icon size={20} strokeWidth={1.8} />
         <span>{label}</span>
@@ -69,51 +70,25 @@ export function BoardShell({ tab, onSelect, name, focus, children }: {
         <nav aria-label="Study board">
           {(Object.keys(tabs) as Tab[]).filter((key) => key !== "settings").map(navItem)}
         </nav>
+        <div className="rail-art" aria-hidden="true" />
         {navItem("settings")}
         {profile}
       </aside>
       <main className="board-main">
         <header className="board-header">
           <Brand />
-          <h1>{tabs[tab].label}</h1>
+          <h1>{title}</h1>
           <div className="board-date"><CalendarDays size={16} />{weekday}, {date}</div>
           {focus}
           {navItem("settings")}
         </header>
-        <div className="mobile-title">
-          <h1>{tabs[tab].label}</h1>
+        <div className={tab === "overview" ? "mobile-title welcome" : "mobile-title"}>
+          <h1>{title}</h1>
           <span className="text-sm text-muted">{date}</span>
         </div>
         {tab === "settings" && <div className="mobile-profile">{profile}</div>}
-        {children}
+        <div className="screen" key={tab}>{children}</div>
       </main>
     </div>
-  );
-}
-
-export function Metric({ icon: Icon, title, value, detail, fraction, onClick }: {
-  icon: LucideIcon;
-  title: string;
-  value: string | number;
-  detail: string;
-  fraction: number;
-  onClick: () => void;
-}) {
-  return (
-    <button type="button" className="metric panel" onClick={onClick}>
-      <span className="metric-copy">
-        <span>{title}</span>
-        <strong>{value}</strong>
-        <small>{detail}</small>
-      </span>
-      <span className="metric-ring" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="4">
-          <circle cx="32" cy="32" r="29" opacity=".14" />
-          <circle cx="32" cy="32" r="29" pathLength="100" strokeLinecap={fraction ? "round" : "butt"}
-            strokeDasharray={`${Math.min(1, fraction) * 100} 100`} transform="rotate(-90 32 32)" />
-        </svg>
-        <Icon size={24} strokeWidth={1.8} />
-      </span>
-    </button>
   );
 }

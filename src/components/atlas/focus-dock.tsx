@@ -1,6 +1,7 @@
+import { formatFocus } from "@/lib/atlas/activity";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Pause, Play, Square, Timer, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { advanceFocus, pauseFocus, resumeFocus, setFocusAuto, setFocusStudy, startFocus, stopFocus } from "@/lib/atlas/server";
 
 type Course = { id: string; name: string };
@@ -88,25 +89,22 @@ function statusWord(status: string) {
   return "finished";
 }
 
-export function formatFocus(ms: number) {
-  if (ms < 1000) return "0s";
-  const minutes = Math.round(ms / 60000);
-  if (minutes < 1) return `${Math.round(ms / 1000)}s`;
-  return `${minutes} min`;
-}
-
 function remainingOf(active: FocusActive, now: number) {
   if (active.status === "paused") return Math.max(0, active.remainingMs ?? 0);
   return Math.max(0, (active.phaseEndsAt ?? now) - now);
 }
 
+export type FocusControl = { prepare: (assignment: string) => void };
+
 export function FocusDock({
+  ref,
   courses,
   assignments,
   active,
   recent,
   onChange,
 }: {
+  ref: Ref<FocusControl>;
   courses: Course[];
   assignments: Assignment[];
   active: FocusActive | null;
@@ -206,10 +204,11 @@ export function FocusDock({
       });
   }, [active, now]);
 
+  const playingTone = ambient && running && active?.phase === "focus";
   useEffect(() => {
     audioStop.current?.();
     audioStop.current = null;
-    if (!ambient || !active || active.status !== "running" || active.phase !== "focus") return;
+    if (!playingTone) return;
     const context = new AudioContext();
     const oscillator = context.createOscillator();
     const gain = context.createGain();
@@ -226,7 +225,7 @@ export function FocusDock({
       audioStop.current?.();
       audioStop.current = null;
     };
-  }, [ambient, active?.id, active?.status, active?.phase]);
+  }, [playingTone, active?.id]);
 
   function saveFlag(key: string, value: boolean) {
     localStorage.setItem(key, value ? "1" : "0");
@@ -256,6 +255,16 @@ export function FocusDock({
   const timeLeft = duration ? Math.min(100, (remaining / duration) * 100) : 0;
   const namedCourses = courses.filter((row) => row.name.trim());
   const openAssignments = assignments.filter((row) => !row.done && row.title.trim() && row.title !== "New assignment");
+  useImperativeHandle(ref, () => ({
+    prepare(id) {
+      if (!active) {
+        setCourseId("");
+        setObjective("");
+        setAssignmentId(id);
+      }
+      setOpen(true);
+    },
+  }));
   const quietScreen = Boolean(quiet && active && active.phase === "focus" && active.status === "running");
   const study = { goal, tried, gap, again };
 
@@ -300,7 +309,7 @@ export function FocusDock({
       {active ? (
         <>
           <div className="text-center">
-            <div className="mx-auto grid size-48 place-items-center text-primary">
+            <div className="clock-face mx-auto grid size-48 place-items-center text-primary">
               <svg viewBox="0 0 100 100" className="col-start-1 row-start-1 w-full" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="50" cy="50" r="47" opacity=".12" />
                 <circle cx="50" cy="50" r="47" pathLength="100" strokeDasharray={`${timeLeft} 100`}
@@ -485,7 +494,7 @@ export function FocusDock({
     return (
       <Dialog.Root open>
         <Dialog.Portal>
-          <Dialog.Content aria-describedby={undefined} className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-bg px-6 py-6 text-fg">
+          <Dialog.Content aria-describedby={undefined} className="quiet-mode fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-bg px-6 py-6 text-fg">
             <div className="flex items-center justify-between text-xs tracking-[0.22em] text-muted uppercase">
               <Dialog.Title>Focus</Dialog.Title>
               <button type="button" className="min-h-11 text-fg" onClick={() => { setQuiet(false); saveFlag("atlas-focus-quiet", false); }}>

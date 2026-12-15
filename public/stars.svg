@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="345" height="225" viewBox="0 0 345 225" fill="#dcddff">
+  <g opacity=".65">
+    <circle cx="42" cy="78" r="1"/><circle cx="186" cy="103" r="1"/><circle cx="157" cy="210" r=".8"/>
+    <circle cx="6" cy="25" r=".8"/><circle cx="312" cy="112" r=".9"/><circle cx="260" cy="155" r="1"/>
+    <circle cx="290" cy="212" r=".6"/><circle cx="108" cy="137" r=".8"/><circle cx="88" cy="12" r=".9"/>
+    <circle cx="251" cy="51" r=".6"/><circle cx="310" cy="130" r=".8"/><circle cx="115" cy="8" r=".5"/>
+    <circle cx="57" cy="88" r=".7"/><circle cx="47" cy="164" r=".6"/><circle cx="214" cy="7" r=".9"/>
+    <circle cx="297" cy="64" r="1.2"/><circle cx="50" cy="204" r=".6"/><circle cx="100" cy="49" r=".7"/>
+    <circle cx="300" cy="61" r=".6"/><circle cx="209" cy="135" r=".65"/><circle cx="33" cy="19" r=".7"/>
+    <circle cx="232" cy="204" r=".9"/><circle cx="328" cy="205" r=".8"/><circle cx="128" cy="76" r=".85"/>
+  </g>
+  <path d="m62 113 .65 3.2L66 117l-3.35.7L62 121l-.7-3.3L58 117l3.3-.8Zm154-72 .6 2.4 2.4.6-2.4.6L216 47l-.6-2.4L213 44l2.4-.6Z"/>
+</svg>

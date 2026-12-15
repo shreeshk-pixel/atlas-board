@@ -72,12 +72,14 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 }
 
 export function PrimaryButton({
+  ariaLabel,
   children,
   type = "button",
   disabled,
   onClick,
 }: {
   children: ReactNode;
+  ariaLabel?: string;
   type?: "button" | "submit";
   disabled?: boolean;
   onClick?: () => void;
@@ -85,6 +87,7 @@ export function PrimaryButton({
   return (
     <button
       type={type}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
       className="action primary"
