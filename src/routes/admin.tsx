@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { authClient, rememberSessionToken, signOut } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { loginEnabled } from "@/lib/atlas/gate";
 import { adminExists, createAdmin, getAccess, resolveLogin } from "@/lib/atlas/server";
 import { AdminApp } from "@/components/atlas/admin-app";
-import { Field, GhostButton, Mark, Notice, PrimaryButton, inputClass } from "@/components/atlas/ui";
+import { ArrowRight, UserRound } from "lucide-react";
+import { AccessLayout, LoadingBoard, PasswordField, Field, GhostButton, Mark, Notice, PrimaryButton, inputClass } from "@/components/atlas/ui";
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: () => {
@@ -39,11 +40,7 @@ function AdminPage() {
   }, [isPending, user]);
 
   if (isPending || access === null) {
-    return (
-      <main className="grid min-h-screen place-items-center">
-        <p className="text-muted">Checking admin clearance…</p>
-      </main>
-    );
+    return <LoadingBoard />;
   }
   if (access === "signed-out") {
     return <AdminGate setup={exists === false} />;
@@ -109,44 +106,34 @@ function AdminGate({ setup }: { setup: boolean }) {
   }
 
   return (
-    <main className="grid-bg grid min-h-screen place-items-center px-4 py-10">
-      <form onSubmit={onSubmit} className="w-full max-w-md space-y-5 border border-border bg-surface p-6">
-        <Mark kicker="Separate from the app" title={setup ? "Create admin" : "Admin login"} />
-        <p className="text-sm text-muted">
-          {setup
-            ? "First-time setup. This login only opens the admin site. Use a different name from the one you will use as a cadet."
-            : "Name and password. Invite codes are created after you are in."}
+    <AccessLayout>
+      <form onSubmit={onSubmit} className="access-form">
+        <Mark kicker="Admin access" title={setup ? "Create admin" : "Admin login"} />
+        <p className="text-muted">
+          {setup ? "Choose a different name from your cadet account." : "Manage invites, cadets and the shared AI key."}
         </p>
         {error ? <Notice>{error}</Notice> : null}
         <Field label="Your name">
-          <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" required />
+          <span className="icon-field">
+            <UserRound size={18} />
+            <input className={inputClass} placeholder="Enter your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" required />
+          </span>
         </Field>
-        <Field label={setup ? "Create a password" : "Password"}>
-          <input
-            className={inputClass}
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete={setup ? "new-password" : "current-password"}
-            required
-          />
-        </Field>
+        <PasswordField
+          key={setup ? "create" : "login"}
+          label={setup ? "Create a password" : "Password"}
+          create={setup}
+          value={password}
+          onChange={setPassword}
+        />
         {setup ? (
-          <Field label="Re-enter your password">
-            <input
-              className={inputClass}
-              type="password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              autoComplete="new-password"
-              required
-            />
-          </Field>
+          <PasswordField label="Re-enter your password" create value={confirm} onChange={setConfirm} />
         ) : null}
         <PrimaryButton type="submit" disabled={busy}>
-          {busy ? "Working" : setup ? "Create admin login" : "Log in"}
+          {busy ? "Working…" : setup ? "Create admin login" : "Log in"} <ArrowRight size={18} />
         </PrimaryButton>
+        <Link to="/login" className="portal-link">Back to cadet login</Link>
       </form>
-    </main>
+    </AccessLayout>
   );
 }

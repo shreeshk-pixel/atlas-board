@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { LoadingBoard } from "@/components/atlas/ui";
 import { CadetApp } from "@/components/atlas/cadet-app";
 import { loginEnabled } from "@/lib/atlas/gate";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -46,6 +47,6 @@ function GuardedBoard() {
       </main>
     );
   }
-  if (!name) return <main className="grid min-h-screen place-items-center"><p className="text-sm text-muted">Checking the login.</p></main>;
+  if (!name) return <LoadingBoard />;
   return <CadetApp displayName={name} />;
 }

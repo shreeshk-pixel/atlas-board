@@ -1,3 +1,5 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import { Pause, Play, Square, Timer, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { advanceFocus, pauseFocus, resumeFocus, setFocusAuto, setFocusStudy, startFocus, stopFocus } from "@/lib/atlas/server";
 
@@ -250,6 +252,8 @@ export function FocusDock({
   }
 
   const remaining = active ? remainingOf(active, now) : 0;
+  const duration = active ? (active.phase === "focus" ? active.focusMin : active.breakMin) * 60000 : 0;
+  const timeLeft = duration ? Math.min(100, (remaining / duration) * 100) : 0;
   const namedCourses = courses.filter((row) => row.name.trim());
   const openAssignments = assignments.filter((row) => !row.done && row.title.trim() && row.title !== "New assignment");
   const quietScreen = Boolean(quiet && active && active.phase === "focus" && active.status === "running");
@@ -261,7 +265,7 @@ export function FocusDock({
       <label className="block text-xs tracking-[0.14em] text-muted uppercase">
         Able to
         <input
-          className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none"
+          className="control mt-2"
           value={goal}
           placeholder="One specific thing."
           onChange={(event) => setGoal(event.target.value)}
@@ -295,40 +299,50 @@ export function FocusDock({
     <div className="space-y-4">
       {active ? (
         <>
-          <div>
-            <div className="text-xs tracking-[0.16em] text-muted uppercase">{active.phase === "break" ? "Break" : "Focus"}</div>
-            <div className="mt-2 text-5xl font-medium tabular-nums tracking-tight">{clock(remaining)}</div>
-            <div className={`mt-3 ${active.status === "running" && active.phase === "focus" ? "focus-line" : "h-px bg-border"}`} />
-            <p className="mt-3 text-sm">{active.label}</p>
-            {active.status === "paused" ? <p className="text-sm text-muted">Paused.</p> : null}
+          <div className="text-center">
+            <div className="mx-auto grid size-48 place-items-center text-primary">
+              <svg viewBox="0 0 100 100" className="col-start-1 row-start-1 w-full" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="50" cy="50" r="47" opacity=".12" />
+                <circle cx="50" cy="50" r="47" pathLength="100" strokeDasharray={`${timeLeft} 100`}
+                  strokeLinecap="round" transform="rotate(-90 50 50)" />
+              </svg>
+              <div className="col-start-1 row-start-1">
+                <div className="text-xs font-semibold tracking-widest uppercase">
+                  {active.phase === "break" ? "Break" : "Focus"}{active.status === "paused" ? " · Paused" : ""}
+                </div>
+                <div className="font-display text-[2.7rem] font-semibold tracking-tight text-fg tabular-nums">{clock(remaining)}</div>
+              </div>
+            </div>
+            <p className="mt-3 font-medium">{active.label}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {active.status === "running" ? (
-              <button type="button" className="min-h-11 border border-fg px-4 text-xs tracking-[0.14em] uppercase" onClick={() => run(pauseFocus)}>
-                Pause
+              <button type="button" className="action primary" onClick={() => run(pauseFocus)}>
+                <Pause size={16} /> Pause
               </button>
             ) : (
-              <button type="button" className="min-h-11 bg-fg px-4 text-xs tracking-[0.14em] text-bg uppercase" onClick={() => run(resumeFocus)}>
-                Resume
+              <button type="button" className="action primary" onClick={() => run(resumeFocus)}>
+                <Play size={16} /> Resume
               </button>
             )}
-            <button type="button" className="min-h-11 border border-border px-4 text-xs tracking-[0.14em] uppercase" onClick={() => run(stopFocus)}>
-              Stop
+            <button type="button" className="action" onClick={() => run(stopFocus)}>
+              <Square size={15} /> Stop
             </button>
           </div>
           {studyList}
         </>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {PRESETS.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={preset === item.id}
                 onClick={() => setPreset(item.id)}
-                className={`min-h-11 border px-3 text-xs tracking-[0.12em] uppercase ${preset === item.id ? "border-fg text-fg" : "border-border text-muted"}`}
+                className={`min-h-11 border px-1 text-sm last:col-span-2 ${preset === item.id ? "border-primary text-primary bg-primary/10" : "border-border text-muted"}`}
               >
-                {item.label}
+                {item.label}{item.id !== "custom" ? ` · ${item.focus} min` : ""}
               </button>
             ))}
           </div>
@@ -341,17 +355,17 @@ export function FocusDock({
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs tracking-[0.14em] text-muted uppercase">
                 Focus
-                <input className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none" type="number" min={1} max={180} value={focusMin} onChange={(event) => setFocusMin(Number(event.target.value))} />
+                <input className="control mt-2" type="number" min={1} max={180} value={focusMin} onChange={(event) => setFocusMin(Number(event.target.value))} />
               </label>
               <label className="block text-xs tracking-[0.14em] text-muted uppercase">
                 Break
-                <input className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none" type="number" min={1} max={60} value={breakMin} onChange={(event) => setBreakMin(Number(event.target.value))} />
+                <input className="control mt-2" type="number" min={1} max={60} value={breakMin} onChange={(event) => setBreakMin(Number(event.target.value))} />
               </label>
             </div>
           ) : null}
           <label className="block text-xs tracking-[0.14em] text-muted uppercase">
             Course
-            <select className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
+            <select className="control mt-2" value={courseId} onChange={(event) => setCourseId(event.target.value)}>
               <option value="">None</option>
               {namedCourses.map((row) => (
                 <option key={row.id} value={row.id}>{row.name}</option>
@@ -360,7 +374,7 @@ export function FocusDock({
           </label>
           <label className="block text-xs tracking-[0.14em] text-muted uppercase">
             Assignment
-            <select className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none" value={assignmentId} onChange={(event) => setAssignmentId(event.target.value)}>
+            <select className="control mt-2" value={assignmentId} onChange={(event) => setAssignmentId(event.target.value)}>
               <option value="">None</option>
               {openAssignments.map((row) => (
                 <option key={row.id} value={row.id}>{row.title}</option>
@@ -369,7 +383,7 @@ export function FocusDock({
           </label>
           <label className="block text-xs tracking-[0.14em] text-muted uppercase">
             Topic
-            <input className="mt-2 w-full border-0 border-b border-border bg-transparent py-2 text-base text-fg outline-none" value={objective} placeholder="Optional. A topic or an objective." onChange={(event) => setObjective(event.target.value)} />
+            <input className="control mt-2" value={objective} placeholder="Optional. A topic or an objective." onChange={(event) => setObjective(event.target.value)} />
           </label>
           {recent[0] ? (
             <button
@@ -380,10 +394,9 @@ export function FocusDock({
               Last recorded · {recent[0].label}
             </button>
           ) : null}
-          {studyList}
           <button
             type="button"
-            className="min-h-11 bg-fg px-4 text-xs tracking-[0.14em] text-bg uppercase"
+            className="action primary w-full"
             onClick={() =>
               run(async () => {
                 const result = await startFocus({
@@ -394,8 +407,9 @@ export function FocusDock({
               })
             }
           >
-            Start
+            <Play size={16} /> Start
           </button>
+          {studyList}
         </>
       )}
       <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -469,49 +483,53 @@ export function FocusDock({
 
   if (quietScreen && active) {
     return (
-      <div className="fixed inset-0 z-30 flex flex-col justify-between bg-bg px-6 py-6 text-fg">
-        <div className="flex items-center justify-between text-xs tracking-[0.22em] text-muted uppercase">
-          <span>Focus</span>
-          <button type="button" className="min-h-11 text-fg" onClick={() => { setQuiet(false); saveFlag("atlas-focus-quiet", false); }}>
-            Board
-          </button>
-        </div>
-        <div className="mx-auto w-full max-w-xl">
-          <div className="text-7xl font-medium tabular-nums tracking-tight">{clock(remaining)}</div>
-          <div className="focus-line mt-4" />
-          <p className="mt-4 text-lg">{active.label}</p>
-          <div className="mt-6 flex gap-2">
-            <button type="button" className="min-h-11 border border-fg px-4 text-xs tracking-[0.14em] uppercase" onClick={() => run(pauseFocus)}>Pause</button>
-            <button type="button" className="min-h-11 border border-border px-4 text-xs tracking-[0.14em] uppercase" onClick={() => run(stopFocus)}>Stop</button>
-          </div>
-          <div className="mt-8">{studyList}</div>
-        </div>
-        <div />
-      </div>
+      <Dialog.Root open>
+        <Dialog.Portal>
+          <Dialog.Content aria-describedby={undefined} className="fixed inset-0 z-50 flex flex-col justify-between overflow-y-auto bg-bg px-6 py-6 text-fg">
+            <div className="flex items-center justify-between text-xs tracking-[0.22em] text-muted uppercase">
+              <Dialog.Title>Focus</Dialog.Title>
+              <button type="button" className="min-h-11 text-fg" onClick={() => { setQuiet(false); saveFlag("atlas-focus-quiet", false); }}>
+                Board
+              </button>
+            </div>
+            <div className="mx-auto w-full max-w-xl">
+              <div className="text-7xl font-medium tabular-nums tracking-tight text-primary">{clock(remaining)}</div>
+              <div className="focus-line mt-4" />
+              <p className="mt-4 text-lg">{active.label}</p>
+              <div className="mt-6 flex gap-2">
+                <button type="button" className="action primary" onClick={() => run(pauseFocus)}>Pause</button>
+                <button type="button" className="action" onClick={() => run(stopFocus)}>Stop</button>
+              </div>
+              <div className="mt-8">{studyList}</div>
+            </div>
+            <div />
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     );
   }
 
   return (
-    <div className="fixed right-4 bottom-4 z-40 w-[min(22rem,calc(100%-2rem))]">
-      {open ? (
-        <div className="no-bar max-h-[min(34rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain border border-border bg-bg p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="text-xs tracking-[0.16em] uppercase">Focus</div>
-            <button type="button" className="min-h-11 text-xs tracking-[0.14em] text-muted uppercase" onClick={() => setOpen(false)}>
-              Hide
-            </button>
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger className="focus-button">
+        <Timer size={18} />
+        {active ? `${active.phase === "break" ? "Break" : "Focus"} ${clock(remaining)}` : "Focus"}
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-sm" />
+        <Dialog.Content
+          className="focus-sheet fixed inset-y-0 right-0 z-50 w-full max-w-md overflow-y-auto overscroll-contain border-l border-border bg-surface px-5 pb-8 shadow-2xl"
+          aria-describedby={undefined}
+        >
+          <div className="sticky top-0 z-10 mb-5 flex items-center justify-between border-b border-border bg-surface py-3">
+            <Dialog.Title className="flex items-center gap-2 text-xl font-semibold">
+              <Timer className="text-primary" /> Focus timer
+            </Dialog.Title>
+            <Dialog.Close className="icon-button" aria-label="Close focus timer"><X size={20} /></Dialog.Close>
           </div>
           {body}
-        </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="min-h-11 border border-border bg-bg px-4 text-xs tracking-[0.16em] uppercase"
-        >
-          {active ? `${active.phase === "break" ? "Break" : "Focus"} ${clock(remaining)}` : "Focus"}
-        </button>
-      )}
-    </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

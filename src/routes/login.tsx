@@ -4,7 +4,8 @@ import { authClient, rememberSessionToken } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { loginEnabled } from "@/lib/atlas/gate";
 import { getAccess, registerCadet, resolveLogin } from "@/lib/atlas/server";
-import { Field, Mark, Notice, PrimaryButton, inputClass } from "@/components/atlas/ui";
+import { ArrowRight, UserRound } from "lucide-react";
+import { AccessLayout, PasswordField, Field, Mark, Notice, PrimaryButton, inputClass } from "@/components/atlas/ui";
 
 export const Route = createFileRoute("/login")({
   beforeLoad: () => {
@@ -73,55 +74,33 @@ function Login() {
   }
 
   return (
-    <main className="grid-bg grid min-h-screen place-items-center px-4 py-10">
-      <form onSubmit={onSubmit} className="w-full max-w-md space-y-5 border border-border bg-surface p-6">
-        <Mark kicker="Cadet access" title="ATLAS" />
-        <div className="flex gap-2">
-          {(["login", "create"] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => {
-                setMode(item);
-                setError("");
-              }}
-              className={`min-h-11 flex-1 border text-xs tracking-[0.16em] uppercase ${
-                mode === item ? "border-fg text-fg" : "border-border text-muted"
-              }`}
-            >
-              {item === "login" ? "Log in" : "Create account"}
-            </button>
-          ))}
-        </div>
+    <AccessLayout>
+      <form onSubmit={onSubmit} className="access-form">
+        <Mark kicker="Cadet access" title={mode === "login" ? "Welcome back" : "Create account"} />
+        <p className="text-muted">
+          {mode === "login" ? "Log in to your study board." : "Use your invite code to join ATLAS."}
+        </p>
         {error ? <Notice>{error}</Notice> : null}
         <Field label="Your name">
-          <input className={inputClass} value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" required />
+          <span className="icon-field">
+            <UserRound size={18} />
+            <input className={inputClass} placeholder="Enter your name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="username" required />
+          </span>
         </Field>
-        <Field label={mode === "create" ? "Create a password" : "Password"}>
-          <input
-            className={inputClass}
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete={mode === "create" ? "new-password" : "current-password"}
-            required
-          />
-        </Field>
+        <PasswordField
+          key={mode === "create" ? "create" : "login"}
+          label={mode === "create" ? "Create a password" : "Password"}
+          create={mode === "create"}
+          value={password}
+          onChange={setPassword}
+        />
         {mode === "create" ? (
           <>
-            <Field label="Re-enter your password">
-              <input
-                className={inputClass}
-                type="password"
-                value={confirm}
-                onChange={(event) => setConfirm(event.target.value)}
-                autoComplete="new-password"
-                required
-              />
-            </Field>
+            <PasswordField label="Re-enter your password" create value={confirm} onChange={setConfirm} />
             <Field label="Invite code">
               <input
                 className={inputClass}
+                placeholder="Enter invite code"
                 value={invite}
                 onChange={(event) => setInvite(event.target.value.toUpperCase())}
                 autoComplete="off"
@@ -131,15 +110,23 @@ function Login() {
           </>
         ) : null}
         <PrimaryButton type="submit" disabled={busy}>
-          {busy ? "Working" : mode === "create" ? "Create account" : "Log in"}
+          {busy ? "Working…" : mode === "create" ? "Create account" : "Log in"} <ArrowRight size={18} />
         </PrimaryButton>
-        <p className="text-sm text-muted">
-          Admin?{" "}
-          <Link to="/admin" className="text-fg underline underline-offset-4">
-            Open the admin site
-          </Link>
+        <p className="text-center text-sm text-muted">
+          {mode === "login" ? "Have an invite?" : "Already have an account?"}{" "}
+          <button
+            type="button"
+            className="font-semibold text-primary hover:underline"
+            onClick={() => {
+              setMode(mode === "login" ? "create" : "login");
+              setError("");
+            }}
+          >
+            {mode === "login" ? "Create account" : "Log in"}
+          </button>
         </p>
+        <Link to="/admin" className="portal-link">Admin login <ArrowRight size={14} /></Link>
       </form>
-    </main>
+    </AccessLayout>
   );
 }

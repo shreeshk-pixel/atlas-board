@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { signOut } from "@/lib/auth/client";
-import { loginEnabled } from "@/lib/atlas/gate";
+import {
+  Activity, ArrowRight, ArrowUpRight, CalendarCheck, CalendarDays, CalendarPlus, Check, Circle, CircleCheck,
+  ChevronLeft, ChevronRight, ChevronDown, Clock3, FileUp, GraduationCap, KeyRound,
+  ListChecks, Minus, NotebookPen, Orbit, Plus, Send, Sparkles, Trash2, X,
+} from "lucide-react";
+import { BoardShell, Metric, type Tab } from "./board-shell";
 import {
   addAssignment,
   addCourse,
@@ -24,7 +27,7 @@ import {
   updateAssignment,
   updateCourse,
 } from "@/lib/atlas/server";
-import { Card, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
+import { Card, Field, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
 import { FocusDock, formatFocus, type FocusActive, type FocusRecent } from "./focus-dock";
 
 type ClassRow = { id: string; day: string; time: string; subject: string; room: string };
@@ -48,8 +51,6 @@ type PendingFile = {
   mime?: string;
   data?: string;
 };
-type Tab = "overview" | "timetable" | "assignments" | "academics" | "ai" | "settings";
-
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function groupSubjects(classes: ClassRow[], counts: CountRow[]): SubjectGroup[] {
@@ -110,15 +111,13 @@ function readCount(raw: string) {
 
 function DayPicks({ days, onToggle }: { days: string[]; onToggle: (day: string) => void }) {
   return (
-    <div className="flex flex-wrap gap-1">
+    <div className="day-picks">
       {DAYS.map((day) => (
         <button
           key={day}
           type="button"
           onClick={() => onToggle(day)}
-          className={`inline-flex min-h-9 items-center px-2 text-xs tracking-[0.12em] uppercase ${
-            days.includes(day) ? "bg-fg text-bg" : "border border-border text-muted"
-          }`}
+          aria-pressed={days.includes(day)}
         >
           {day}
         </button>
@@ -170,9 +169,9 @@ function SubjectCard({
           void onSave(group.name, name, next, attended, held);
         }}
       />
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3">
         <label className="block space-y-1">
-          <span className="text-xs tracking-[0.16em] text-muted uppercase">Attended</span>
+          <span className="text-sm font-medium text-muted">Attended</span>
           <input
             className={inputClass}
             type="number"
@@ -183,7 +182,7 @@ function SubjectCard({
           />
         </label>
         <label className="block space-y-1">
-          <span className="text-xs tracking-[0.16em] text-muted uppercase">Taken</span>
+          <span className="text-sm font-medium text-muted">Taken</span>
           <input
             className={inputClass}
             type="number"
@@ -203,15 +202,6 @@ const POINTS: Record<string, number> = { S: 10, A: 9, B: 8, C: 7, D: 6, E: 5, F:
 const FILE_ACCEPT =
   ".pdf,.xls,.xlsx,.xlsm,.ppt,.pptx,.pptm,.doc,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.gif,image/*,application/pdf";
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "timetable", label: "Timetable" },
-  { id: "assignments", label: "Assignments" },
-  { id: "academics", label: "Academics" },
-  { id: "ai", label: "AI Ops" },
-  { id: "settings", label: "Settings" },
-];
-
 function cgpa(courses: Course[]) {
   let points = 0;
   let credits = 0;
@@ -222,12 +212,6 @@ function cgpa(courses: Course[]) {
   }
   if (!credits) return "—";
   return (points / credits).toFixed(2);
-}
-
-function isoDay(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function daysUntil(due: string) {
@@ -288,8 +272,8 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
     return {
       kicker: "Late",
       line: late.title,
-      detail: `${days === 1 ? "One day" : `${days} days`} past due. It does not get easier by waiting.`,
-      cta: "Open it",
+      detail: `${days === 1 ? "One day" : `${days} days`} past due.`,
+      cta: "View assignments",
       tab: "assignments",
       thing: late.title,
     };
@@ -300,10 +284,8 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
     return {
       kicker: today ? "Due today" : "Due tomorrow",
       line: soon.title,
-      detail: today
-        ? "This is the work. Start before you open anything else."
-        : "Tomorrow is just finishing, if you start now.",
-      cta: "Start",
+      detail: [soon.subject, labelIso(soon.due)].filter(Boolean).join(" · "),
+      cta: "View assignments",
       tab: "assignments",
       thing: soon.title,
     };
@@ -314,8 +296,8 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
     return {
       kicker: "Coming up",
       line: upcoming.title,
-      detail: `${days} days. The gap is smaller than it looks.`,
-      cta: "Start",
+      detail: `${days} days until submission.`,
+      cta: "View assignments",
       tab: "assignments",
       thing: upcoming.title,
     };
@@ -332,7 +314,7 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
     return {
       kicker: "Next class",
       line: nextClass.subject,
-      detail: `${nextClass.time}, ${when}. Skim what you last left unfinished before you walk in.`,
+      detail: [nextClass.time, when, nextClass.room].filter(Boolean).join(" · "),
       cta: "See today",
       tab: "timetable",
       thing: nextClass.subject,
@@ -345,10 +327,10 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
       .sort((a, b) => (POINTS[a.grade] ?? 0) - (POINTS[b.grade] ?? 0))[0];
     return {
       kicker: "After class",
-      line: "The day is not finished.",
+      line: "Time to review.",
       detail: weak
-        ? `Put 40 minutes on ${weak.name}. That is the grade moving.`
-        : "Put 40 minutes on one subject. Then you can stop.",
+        ? `Review ${weak.name} for 40 minutes.`
+        : "Pick a subject to review for 40 minutes.",
       cta: "Open academics",
       tab: "academics",
       thing: weak ? weak.name : "an unfinished day",
@@ -358,16 +340,16 @@ function makeBrief(classes: ClassRow[], assignments: Assignment[], courses: Cour
     return {
       kicker: "Still open",
       line: open[0].title,
-      detail: "Nothing is on fire. That is when work quietly slips. Do a piece of it.",
-      cta: "Start",
+      detail: "Start with one small part of this assignment.",
+      cta: "View assignments",
       tab: "assignments",
       thing: open[0].title,
     };
   }
   return {
-    kicker: "Clear board",
-    line: "Nothing is scheduled. That is not a free evening.",
-    detail: "Add the next class or the next deadline. A blank board makes drifting easy.",
+    kicker: "Daily brief",
+    line: "Your day is clear.",
+    detail: "Add a class to your timetable or set a deadline.",
     cta: "Add a class",
     tab: "timetable",
     thing: "an empty board",
@@ -381,7 +363,7 @@ function skipSentence(day: string, label: string) {
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.max(1, Math.round((start.getTime() - then.getTime()) / 86400000));
   const when = days === 1 ? "Yesterday" : `${days} days ago`;
-  return `${when} this was ${label}. You didn't open it.`;
+  return `From your last brief · ${when.toLowerCase()} · ${label}`;
 }
 
 function kolkataToday() {
@@ -407,10 +389,10 @@ function weekdayOf(iso: string) {
   ];
 }
 
-function labelIso(iso: string) {
+function labelIso(iso: string, includeWeekday = true) {
   const [year, month, day] = iso.split("-").map(Number);
   return new Date(Date.UTC(year, (month || 1) - 1, day || 1)).toLocaleDateString("en-IN", {
-    weekday: "short",
+    weekday: includeWeekday ? "short" : undefined,
     day: "numeric",
     month: "short",
     timeZone: "UTC",
@@ -557,7 +539,6 @@ export function CadetApp({ displayName }: { displayName: string }) {
     [assignments],
   );
   const score = cgpa(courses);
-  const dateLabel = new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" });
   const brief = useMemo(() => makeBrief(classes, assignments, courses), [classes, assignments, courses]);
   const ambient = pulseOn ? ambientLine(todayClasses, assignments) : null;
   const continuity = pulseOn ? continuityLine(assignments, brief.thing) : null;
@@ -585,13 +566,6 @@ export function CadetApp({ displayName }: { displayName: string }) {
   }).length;
   const totalAttended = subjectGroups.reduce((sum, row) => sum + row.attended, 0);
   const totalHeld = subjectGroups.reduce((sum, row) => sum + row.held, 0);
-  const attendLine = [
-    dayPresent || dayAbsent ? `${dayPresent} present · ${dayAbsent} absent` : "",
-    totalHeld ? `${totalAttended}/${totalHeld} · ${Math.round((100 * totalAttended) / totalHeld)}%` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
   function markAttendance(classId: string, status: "present" | "absent" | "none") {
     const row = classes.find((item) => item.id === classId);
     if (!row) return;
@@ -716,239 +690,212 @@ export function CadetApp({ displayName }: { displayName: string }) {
     }
   }
 
+  const doneCount = assignments.filter((row) => row.done).length;
+  const courseCount = courses.filter((course) => course.name.trim()).length;
+  const todayFocus = pulseOn
+    ? focusTotals.find((entry) => todayClasses.some((row) => row.subject.toLowerCase() === entry.label.toLowerCase()))
+    : null;
+
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-10 border-b border-border bg-bg">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="text-sm font-medium tracking-[0.28em]">ATLAS</div>
-            {displayName ? <div className="text-xs text-muted">{displayName}</div> : null}
-          </div>
-          <div className="flex items-center gap-4 text-xs tracking-[0.14em] text-muted uppercase">
-            <span className="hidden sm:inline">{dateLabel}</span>
-            {loginEnabled ? (
-              <button
-                type="button"
-                onClick={() => signOut("/login")}
-                className="inline-flex min-h-11 items-center text-fg"
-              >
-                Sign out
-              </button>
-            ) : null}
-          </div>
-        </div>
-        <nav className="no-bar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-2">
-          {TABS.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
-              className={`inline-flex min-h-11 shrink-0 items-center border-b px-3 text-xs tracking-[0.16em] uppercase ${
-                tab === id ? "border-fg text-fg" : "border-transparent text-muted"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-      </header>
+    <BoardShell
+      name={displayName}
+      tab={tab}
+      onSelect={setTab}
+      focus={
+        <FocusDock
+          courses={courses}
+          assignments={assignments}
+          active={focusActive}
+          recent={focusRecent}
+          onChange={() => {
+            refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load"));
+          }}
+        />
+      }
+    >
+      {error ? <Notice>{error}</Notice> : null}
+      {loading ? <p className="text-muted" role="status">Loading your board…</p> : null}
 
-      <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 pb-28">
-        {error ? <Notice>{error}</Notice> : null}
-        {loading ? <p className="text-muted">Pulling your board…</p> : null}
-
-        {!loading && tab === "overview" ? (
-          <div className="space-y-4">
+      {!loading && tab === "overview" ? (
+        <div className="overview">
+          <section className="brief">
             <div>
-              {skipped ? (
-                <div className="mb-8">
-                  <div className="text-xs tracking-[0.2em] text-muted uppercase">Left unopened</div>
-                  <h1 className="mt-2 max-w-3xl text-4xl font-medium tracking-tight text-fg sm:text-5xl">
-                    {skipSentence(skipped.day, skipped.label)}
-                  </h1>
-                </div>
-              ) : null}
-              <div className="text-xs tracking-[0.2em] text-muted uppercase">{brief.kicker}</div>
-              <h1 className="mt-2 text-4xl font-medium tracking-tight text-fg sm:text-5xl">{brief.line}</h1>
-              <p className="mt-2 max-w-xl text-sm text-muted">{brief.detail}</p>
-              {continuity ? <p className="mt-2 text-sm text-muted">{continuity}</p> : null}
-              <button
-                type="button"
-                onClick={() => setTab(brief.tab)}
-                className="mt-4 inline-flex min-h-11 items-center bg-fg px-5 text-sm font-medium tracking-[0.14em] text-bg uppercase"
-              >
-                {brief.cta}
-              </button>
+              <div className="eyebrow"><Orbit size={16} /> {brief.kicker}</div>
+              <h2>{brief.line}</h2>
+              <p>{brief.detail}</p>
+              <PrimaryButton onClick={() => setTab(brief.tab)}>
+                {brief.cta} <ArrowRight size={17} />
+              </PrimaryButton>
             </div>
-            {pulseOn && marks.length > 0 ? (
-              <div>
-                <div className="text-xs tracking-[0.2em] text-muted uppercase">Semester</div>
-                <div className="mt-4 flex h-14 items-end gap-1 overflow-x-auto border-b border-border">
-                  {marks.map((mark) => (
-                    <div
-                      key={`${mark.kind}:${mark.refId}`}
-                      title={mark.label}
-                      className={
-                        mark.kind === "assignment_done"
-                          ? "h-10 w-px shrink-0 bg-fg"
-                          : mark.kind === "grade_set"
-                            ? "h-5 w-px shrink-0 bg-muted"
-                            : "h-3 w-px shrink-0 bg-muted"
-                      }
-                    />
-                  ))}
+          </section>
+          {skipped ? <p className="text-sm text-muted">{skipSentence(skipped.day, skipped.label)}</p> : null}
+
+          <div className="metrics">
+            <Metric
+              icon={GraduationCap}
+              title="CGPA"
+              value={score}
+              detail={`${courseCount} course${courseCount === 1 ? "" : "s"}`}
+              fraction={Number(score) / 10 || 0}
+              onClick={() => setTab("academics")}
+            />
+            <Metric
+              icon={CalendarCheck}
+              title="Attendance"
+              value={totalHeld ? `${Math.round((100 * totalAttended) / totalHeld)}%` : "—"}
+              detail={`${totalAttended} of ${totalHeld} classes`}
+              fraction={totalHeld ? totalAttended / totalHeld : 0}
+              onClick={() => setTab("timetable")}
+            />
+            <Metric
+              icon={ListChecks}
+              title="Assignments"
+              value={assignments.length ? `${doneCount}/${assignments.length}` : "—"}
+              detail={`${assignments.length - doneCount} open`}
+              fraction={assignments.length ? doneCount / assignments.length : 0}
+              onClick={() => setTab("assignments")}
+            />
+          </div>
+
+          <div className="daily-grid">
+            <Card>
+              <div className="panel-heading">
+                <h2><CalendarDays size={20} />Attendance</h2>
+                <div className="day-controls">
+                  <button type="button" aria-label="Previous day" onClick={() => setAttendDay((day) => shiftIso(day, -1))}>
+                    <ChevronLeft size={17} />
+                  </button>
+                  <button type="button" onClick={() => setAttendDay(kolkataToday())}>Today</button>
+                  <button type="button" aria-label="Next day" onClick={() => setAttendDay((day) => shiftIso(day, 1))}>
+                    <ChevronRight size={17} />
+                  </button>
                 </div>
-                <p className="mt-2 text-sm text-muted">{marks[marks.length - 1]?.label}</p>
               </div>
-            ) : null}
-            {pulseOn && focusTotals.length > 0 ? (
-              <div className="space-y-1">
-                {focusTotals.slice(0, 4).map((row) => (
-                  <p key={row.label} className="text-sm text-muted">
-                    {row.label} · {formatFocus(row.focusMs)}
-                  </p>
-                ))}
-                {focusGap ? <p className="text-sm text-muted">{focusGap}</p> : null}
-              </div>
-            ) : null}
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <div className="text-xs tracking-[0.2em] text-muted uppercase">Attendance</div>
-                  <h2 className="mt-1 text-2xl font-medium tracking-tight">{labelIso(attendDay)}</h2>
-                </div>
-                <div className="flex gap-2">
-                  <GhostButton onClick={() => setAttendDay((day) => shiftIso(day, -1))}>Prev</GhostButton>
-                  <GhostButton onClick={() => setAttendDay(kolkataToday())}>Today</GhostButton>
-                  <GhostButton onClick={() => setAttendDay((day) => shiftIso(day, 1))}>Next</GhostButton>
-                </div>
+              <div className="attendance-date">
+                <span>{labelIso(attendDay)}</span>
+                {dayPresent || dayAbsent ? <span>{dayPresent} present · {dayAbsent} absent</span> : null}
               </div>
               {attendClasses.length === 0 ? (
-                <p className="text-sm text-muted">
-                  {classes.some((row) => row.subject.trim())
-                    ? "No classes on the timetable for this day."
-                    : "Add a subject on the timetable first."}
-                </p>
-              ) : (
-                <div>
-                  {attendClasses.map((row) => {
-                    const ids = classes
-                      .filter(
-                        (item) =>
-                          item.day === row.day &&
-                          item.subject.trim().toLowerCase() === row.subject.trim().toLowerCase(),
-                      )
-                      .map((item) => item.id);
-                    const status = slotStatus(ids, attendDay, attendance);
-                    const tally = subjectGroups.find((item) => item.key === row.subject.trim().toLowerCase());
-                    return (
-                      <div
-                        key={row.subject}
-                        className="flex flex-col gap-2 border-b border-border py-2 sm:flex-row sm:items-center"
-                      >
-                        <div className="flex flex-wrap gap-1">
-                          {(
-                            [
-                              ["present", "Present"],
-                              ["absent", "Absent"],
-                              ["none", "No class"],
-                            ] as const
-                          ).map(([value, label]) => (
-                            <button
-                              key={value}
-                              type="button"
-                              onClick={() => markAttendance(row.id, value)}
-                              className={`inline-flex min-h-9 items-center px-2 text-xs tracking-[0.12em] uppercase ${
-                                status === value ? "bg-fg text-bg" : "border border-border text-muted"
-                              }`}
-                            >
-                              {label}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="text-sm">
-                          {row.subject}
-                          <span className="text-muted">
-                            {" "}
-                            · {tally?.attended ?? 0}/{tally?.held ?? 0}
-                          </span>
-                        </p>
-                      </div>
-                    );
-                  })}
+                <div className="empty">
+                  <CalendarPlus />
+                  <p>{subjectGroups.length ? "No classes scheduled for this day." : "Your timetable is empty."}</p>
+                  <button type="button" onClick={() => setTab("timetable")}>Open timetable <ArrowRight size={15} /></button>
                 </div>
+              ) : (
+                attendClasses.map((row) => {
+                  const key = row.subject.trim().toLowerCase();
+                  const ids = classes
+                    .filter((item) => item.day === row.day && item.subject.trim().toLowerCase() === key)
+                    .map((item) => item.id);
+                  const status = slotStatus(ids, attendDay, attendance);
+                  const tally = subjectGroups.find((item) => item.key === key);
+                  return (
+                    <div key={key} className="attendance-row">
+                      <div>
+                        <p className="font-medium">{row.subject}</p>
+                        <p className="text-xs text-muted">{tally?.attended ?? 0} of {tally?.held ?? 0} attended</p>
+                      </div>
+                      <div className="mark-options" role="group" aria-label={row.subject}>
+                        {([
+                          ["present", "Present", Check],
+                          ["absent", "Absent", X],
+                          ["none", "No class", Minus],
+                        ] as const).map(([value, label, Icon]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => markAttendance(row.id, value)}
+                            aria-pressed={status === value}
+                            className={value}
+                          >
+                            <Icon size={14} /> {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })
               )}
-              {attendLine ? <p className="text-sm text-muted">{attendLine}</p> : null}
-            </section>
-            <div className="grid gap-4 md:grid-cols-3">
-              <Card>
-                <div className="text-xs tracking-[0.16em] text-muted uppercase">CGPA</div>
-                <div className="mt-1 text-5xl font-medium tabular-nums tracking-tight text-fg">{score}</div>
-                <p className="text-sm text-muted">{courses.filter((c) => c.name.trim()).length} courses tracked</p>
-              </Card>
-              <Card>
-                <div className="mb-2 text-xs tracking-[0.16em] text-muted uppercase">Today</div>
-                {todayClasses.length === 0 ? (
-                  <p className="text-sm text-muted">No classes on the board for today.</p>
-                ) : (
-                  todayClasses.map((row) => (
-                    <p key={row.subject} className="border-b border-border py-1.5 text-sm last:border-0">
-                      {row.subject}
-                    </p>
-                  ))
-                )}
-                {ambient ? <p className="mt-3 text-sm text-muted">{ambient}</p> : null}
-                {pulseOn
-                  ? todayClasses
-                      .map((row) => focusTotals.find((item) => item.label.toLowerCase() === row.subject.toLowerCase()))
-                      .filter((row): row is { label: string; focusMs: number } => Boolean(row))
-                      .slice(0, 1)
-                      .map((row) => (
-                        <p key={row.label} className="mt-3 text-sm text-muted">
-                          {row.label} · {formatFocus(row.focusMs)} recorded
-                        </p>
-                      ))
-                  : null}
-              </Card>
-              <Card>
-                <div className="mb-2 text-xs tracking-[0.16em] text-muted uppercase">Due next</div>
-                {upcoming.length === 0 ? (
-                  <p className="text-sm text-muted">Nothing open.</p>
-                ) : (
-                  upcoming.map((row) => {
-                    const recorded = pulseOn
-                      ? focusTotals.find((item) => {
-                          const key = item.label.trim().toLowerCase();
-                          return key === row.subject.trim().toLowerCase() || key === row.title.trim().toLowerCase();
-                        })
-                      : null;
-                    return (
-                      <p key={row.id} className="flex justify-between gap-3 border-b border-border py-1.5 text-sm last:border-0">
-                        <span>
-                          {row.title}
-                          {recorded ? (
-                            <span className="text-muted">
-                              {" "}
-                              · {recorded.label.toLowerCase() === row.title.trim().toLowerCase() ? "" : `${recorded.label} `}
-                              {formatFocus(recorded.focusMs)}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span className="tabular-nums text-muted">{row.due}</span>
-                      </p>
-                    );
-                  })
-                )}
-              </Card>
-            </div>
-          </div>
-        ) : null}
+              {attendDay === kolkataToday() && ambient ? <p className="mt-3 text-sm text-muted">{ambient}</p> : null}
+              {attendDay === kolkataToday() && todayFocus ? (
+                <p className="mt-2 text-sm text-muted">{todayFocus.label} · {formatFocus(todayFocus.focusMs)} recorded</p>
+              ) : null}
+            </Card>
 
-        {!loading && tab === "timetable" ? (
-          <div className="space-y-4">
-            <h2 className="text-3xl font-medium tracking-tight">Timetable</h2>
+            <Card className="deadlines">
+              <div className="panel-heading">
+                <h2><Clock3 size={20} />Due next</h2>
+                <button type="button" onClick={() => setTab("assignments")} className="text-link">
+                  View all <ArrowUpRight size={15} />
+                </button>
+              </div>
+              {upcoming.length === 0 ? (
+                <div className="empty">
+                  <ListChecks />
+                  <p>No open assignments.</p>
+                  <button type="button" onClick={() => setTab("assignments")}>Open assignments <ArrowRight size={15} /></button>
+                </div>
+              ) : (
+                upcoming.map((row) => {
+                  const recorded = pulseOn
+                    ? focusTotals.find((item) => {
+                        const key = item.label.trim().toLowerCase();
+                        return key === row.subject.trim().toLowerCase() || key === row.title.trim().toLowerCase();
+                      })
+                    : null;
+                  const days = daysUntil(row.due);
+                  return (
+                    <button type="button" key={row.id} className="deadline" onClick={() => setTab("assignments")}>
+                      <span>
+                        <span className="font-medium">{row.title || "Untitled assignment"}</span>
+                        <span className="block text-xs text-muted">
+                          {[row.subject, recorded && formatFocus(recorded.focusMs)].filter(Boolean).join(" · ")}
+                        </span>
+                      </span>
+                      <time dateTime={row.due} className={days < 0 ? "late" : days <= 1 ? "soon" : ""}>
+                        {days === 0 ? "Today" : days === 1 ? "Tomorrow" : labelIso(row.due, false)}
+                      </time>
+                    </button>
+                  );
+                })
+              )}
+            </Card>
+          </div>
+
+          {pulseOn && (marks.length > 0 || focusTotals.length > 0 || continuity) ? (
             <Card className="space-y-3">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Import</div>
+              <div className="panel-heading"><h2><Activity size={20} />Semester pulse</h2></div>
+              {marks.length > 0 && (
+                <ul className="flex gap-2 overflow-x-auto pb-2" aria-label="Semester activity">
+                  {marks.map((mark) => (
+                    <li key={`${mark.kind}:${mark.refId}`} className="flex shrink-0 items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm">
+                      {mark.kind === "assignment_done" ? (
+                        <CircleCheck size={16} className="text-mint" aria-label="Completed" />
+                      ) : mark.kind === "grade_set" ? (
+                        <GraduationCap size={16} className="text-accent" aria-label="Graded" />
+                      ) : (
+                        <Activity size={16} className="text-primary" />
+                      )}
+                      {mark.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {focusTotals.slice(0, 4).map((row) => (
+                <p key={row.label} className="text-sm text-muted">{row.label} · {formatFocus(row.focusMs)}</p>
+              ))}
+              {continuity ? <p className="text-sm text-muted">{continuity}</p> : null}
+              {focusGap ? <p className="text-sm text-muted">{focusGap}</p> : null}
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!loading && tab === "timetable" ? (
+        <div className="space-y-4">
+          <details className="panel disclosure">
+            <summary><FileUp size={19} />Import timetable<ChevronDown size={18} /></summary>
+            <div className="space-y-3 px-4 pb-5 sm:px-5">
               <textarea
                 className={`${inputClass} min-h-24 py-2`}
                 placeholder="Paste the timetable, or upload a PDF, Excel, Word file, or a photo."
@@ -1045,9 +992,11 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   <GhostButton onClick={() => setTimetableFiles([])}>Clear files</GhostButton>
                 ) : null}
               </div>
-            </Card>
-            <Card className="space-y-3">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Add a subject</div>
+            </div>
+          </details>
+          <details className="panel disclosure" open={subjectGroups.length === 0}>
+            <summary><Plus size={19} />Add a subject<ChevronDown size={18} /></summary>
+            <div className="space-y-3 px-4 pb-5 sm:px-5">
               <input
                 className={inputClass}
                 placeholder="Subject"
@@ -1060,9 +1009,9 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   setDraftDays((days) => (days.includes(day) ? days.filter((item) => item !== day) : [...days, day]))
                 }
               />
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs tracking-[0.16em] text-muted uppercase">Attended</span>
+                  <span className="text-sm font-medium text-muted">Attended</span>
                   <input
                     className={inputClass}
                     type="number"
@@ -1073,7 +1022,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs tracking-[0.16em] text-muted uppercase">Taken</span>
+                  <span className="text-sm font-medium text-muted">Taken</span>
                   <input
                     className={inputClass}
                     type="number"
@@ -1101,77 +1050,77 @@ export function CadetApp({ displayName }: { displayName: string }) {
               >
                 Add subject
               </PrimaryButton>
-            </Card>
-            <div className="space-y-3">
-              {subjectGroups.length === 0 ? <p className="text-sm text-muted">No subjects yet.</p> : null}
-              {subjectGroups.map((group) => (
-                <SubjectCard
-                  key={group.key}
-                  group={group}
-                  onSave={(previous, subject, days, attended, held) =>
-                    run(() => commitSubject(previous, subject, days, attended, held))
-                  }
-                  onDelete={(name) =>
-                    run(async () => {
-                      const result = await deleteSubject({ data: name });
-                      if (!result.ok) throw new Error(result.error);
-                      await refresh();
-                    })
-                  }
-                />
-              ))}
             </div>
-          </div>
-        ) : null}
-
-        {!loading && tab === "assignments" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-3xl font-medium tracking-tight">Assignments</h2>
-              <PrimaryButton
-                disabled={busy}
-                onClick={() =>
+          </details>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {subjectGroups.length === 0 ? <p className="text-sm text-muted">No subjects yet.</p> : null}
+            {subjectGroups.map((group) => (
+              <SubjectCard
+                key={group.key}
+                group={group}
+                onSave={(previous, subject, days, attended, held) =>
+                  run(() => commitSubject(previous, subject, days, attended, held))
+                }
+                onDelete={(name) =>
                   run(async () => {
-                    const created = await addAssignment();
-                    setAssignments((rows) => [
-                      {
-                        id: created.id,
-                        title: "New assignment",
-                        subject: "",
-                        due: created.due,
-                        done: false,
-                      },
-                      ...rows,
-                    ]);
+                    const result = await deleteSubject({ data: name });
+                    if (!result.ok) throw new Error(result.error);
+                    await refresh();
                   })
                 }
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {!loading && tab === "assignments" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">{assignments.length - doneCount} open · {doneCount} completed</p>
+            <PrimaryButton
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const created = await addAssignment();
+                  setAssignments((rows) => [
+                    {
+                      id: created.id,
+                      title: "New assignment",
+                      subject: "",
+                      due: created.due,
+                      done: false,
+                    },
+                    ...rows,
+                  ]);
+                })
+              }
+            >
+              <Plus className="size-4" /> Add assignment
+            </PrimaryButton>
+          </div>
+          {assignments.length === 0 ? <Card className="empty"><ListChecks /><p>No assignments yet. Add one to track its deadline.</p></Card> : null}
+          {assignments.map((row) => (
+            <Card
+              key={row.id}
+              className={`assignment-row ${pulseOn && row.done ? "opacity-60" : ""}`}
+            >
+              <button
+                type="button"
+                aria-label={row.done ? "Mark open" : "Mark done"}
+                onClick={() => {
+                  const done = !row.done;
+                  const next = { ...row, done };
+                  setAssignments((rows) => rows.map((item) => (item.id === row.id ? next : item)));
+                  if (done) keepMark("assignment_done", next.id, next.title);
+                  else setMarks((rows) => rows.filter((item) => !(item.kind === "assignment_done" && item.refId === next.id)));
+                  void updateAssignment({ data: next });
+                }}
+                className="icon-button hover:text-mint"
               >
-                <Plus className="mr-1 size-4" /> Add
-              </PrimaryButton>
-            </div>
-            {assignments.length === 0 ? <p className="text-sm text-muted">Nothing assigned.</p> : null}
-            {assignments.map((row) => (
-              <Card
-                key={row.id}
-                className={`grid gap-2 sm:grid-cols-[auto_1fr_9rem_9rem_auto] sm:items-center ${pulseOn && row.done ? "opacity-60" : ""}`}
-              >
-                <button
-                  type="button"
-                  aria-label={row.done ? "Mark open" : "Mark done"}
-                  onClick={() => {
-                    const done = !row.done;
-                    const next = { ...row, done };
-                    setAssignments((rows) => rows.map((item) => (item.id === row.id ? next : item)));
-                    if (done) keepMark("assignment_done", next.id, next.title);
-                    else setMarks((rows) => rows.filter((item) => !(item.kind === "assignment_done" && item.refId === next.id)));
-                    void updateAssignment({ data: next });
-                  }}
-                  className={`inline-flex size-11 items-center justify-center border ${
-                    row.done ? "border-fg bg-fg text-bg" : "border-border text-transparent"
-                  }`}
-                >
-                  ✓
-                </button>
+                {row.done ? <CircleCheck size={24} className="text-mint" /> : <Circle size={24} />}
+              </button>
+              <Field label="Assignment">
                 <input
                   className={inputClass}
                   value={row.title}
@@ -1181,6 +1130,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   }}
                   onBlur={(event) => void updateAssignment({ data: { ...row, title: event.target.value } })}
                 />
+              </Field>
+              <Field label="Subject">
                 <input
                   className={inputClass}
                   placeholder="Subject"
@@ -1191,6 +1142,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
                   }}
                   onBlur={(event) => void updateAssignment({ data: { ...row, subject: event.target.value } })}
                 />
+              </Field>
+              <Field label="Due date">
                 <input
                   className={inputClass}
                   type="date"
@@ -1202,56 +1155,60 @@ export function CadetApp({ displayName }: { displayName: string }) {
                     void updateAssignment({ data: next });
                   }}
                 />
-                <button
-                  type="button"
-                  aria-label="Delete assignment"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
-                  onClick={() =>
-                    run(async () => {
-                      await deleteAssignment({ data: row.id });
-                      setAssignments((rows) => rows.filter((item) => item.id !== row.id));
-                    })
-                  }
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </Card>
-            ))}
-          </div>
-        ) : null}
+              </Field>
+              <button
+                type="button"
+                aria-label="Delete assignment"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
+                onClick={() =>
+                  run(async () => {
+                    await deleteAssignment({ data: row.id });
+                    setAssignments((rows) => rows.filter((item) => item.id !== row.id));
+                  })
+                }
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </Card>
+          ))}
+        </div>
+      ) : null}
 
-        {!loading && tab === "academics" ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-3xl font-medium tracking-tight">Academics</h2>
-                <p className="text-sm text-muted">VTU points. S is 10, then 9 down to F at 0.</p>
-              </div>
-              <div className="text-right">
-                <div className="text-xs tracking-[0.16em] text-muted uppercase">CGPA</div>
-                <div className="text-4xl font-medium tabular-nums tracking-tight">{score}</div>
-              </div>
+      {!loading && tab === "academics" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold">Course grades</h2>
+              <p className="text-sm text-muted">VTU points. S is 10, then 9 down to F at 0.</p>
             </div>
-            <Card className="space-y-3">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Import</div>
+            <div className="text-right">
+              <div className="text-sm font-medium text-muted">CGPA</div>
+              <div className="text-4xl font-medium tabular-nums tracking-tight">{score}</div>
+            </div>
+          </div>
+          <details className="panel disclosure">
+            <summary><FileUp size={19} />Import course grades<ChevronDown size={18} /></summary>
+            <div className="space-y-3 px-4 pb-5 sm:px-5">
               <textarea
                 className={`${inputClass} min-h-24 py-2`}
                 placeholder="Paste a mark sheet or subject list, or upload a photo."
                 value={academicsText}
                 onChange={(event) => setAcademicsText(event.target.value)}
               />
-              <input
-                type="file"
-                accept="image/*"
-                className="block w-full text-sm text-muted"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (!file) return;
-                  resizeImage(file)
-                    .then(setAcademicsImage)
-                    .catch((err: unknown) => setError(err instanceof Error ? err.message : "Photo failed"));
-                }}
-              />
+              <Field label="Mark sheet photo">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="block w-full text-sm text-muted"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    resizeImage(file)
+                      .then(setAcademicsImage)
+                      .catch((err: unknown) => setError(err instanceof Error ? err.message : "Photo failed"));
+                  }}
+                />
+              </Field>
               {academicsImage ? <p className="text-sm text-muted">Photo ready.</p> : null}
               <div className="flex flex-wrap gap-2">
                 <PrimaryButton
@@ -1292,20 +1249,22 @@ export function CadetApp({ displayName }: { displayName: string }) {
                 </GhostButton>
                 {academicsImage ? <GhostButton onClick={() => setAcademicsImage(null)}>Clear photo</GhostButton> : null}
               </div>
-            </Card>
-            <PrimaryButton
-              disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  const created = await addCourse();
-                  setCourses((rows) => [...rows, { id: created.id, name: "", credits: 4, grade: "A" }]);
-                })
-              }
-            >
-              <Plus className="mr-1 size-4" /> Add course
-            </PrimaryButton>
-            {courses.map((row) => (
-              <Card key={row.id} className="grid gap-2 sm:grid-cols-[1fr_6rem_6rem_auto] sm:items-center">
+            </div>
+          </details>
+          <PrimaryButton
+            disabled={busy}
+            onClick={() =>
+              run(async () => {
+                const created = await addCourse();
+                setCourses((rows) => [...rows, { id: created.id, name: "", credits: 4, grade: "A" }]);
+              })
+            }
+          >
+            <Plus className="mr-1 size-4" /> Add course
+          </PrimaryButton>
+          {courses.map((row) => (
+            <Card key={row.id} className="course-row">
+              <Field label="Course">
                 <input
                   className={inputClass}
                   placeholder="Course"
@@ -1320,6 +1279,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
                     void updateCourse({ data: { ...row, name } });
                   }}
                 />
+              </Field>
+              <Field label="Credits">
                 <input
                   className={inputClass}
                   type="number"
@@ -1334,6 +1295,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
                     void updateCourse({ data: { ...row, credits: Number(event.target.value) } })
                   }
                 />
+              </Field>
+              <Field label="Grade">
                 <select
                   className={inputClass}
                   value={row.grade}
@@ -1350,274 +1313,286 @@ export function CadetApp({ displayName }: { displayName: string }) {
                     <option key={grade}>{grade}</option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  aria-label="Delete course"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
-                  onClick={() =>
-                    run(async () => {
-                      await deleteCourse({ data: row.id });
-                      setCourses((rows) => rows.filter((item) => item.id !== row.id));
-                    })
-                  }
-                >
-                  <Trash2 className="size-4" />
-                </button>
-              </Card>
-            ))}
-          </div>
-        ) : null}
-
-        {!loading && tab === "ai" ? (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="space-y-3 lg:col-span-2">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Ask anything</div>
-              <p className="text-sm text-muted">Attach a PDF, PowerPoint, Word file, text, or a photo.</p>
-              <div className="h-72 space-y-3 overflow-y-auto border border-border bg-bg p-3 text-sm">
-                {chat.length === 0 ? (
-                  <p className="pt-16 text-center text-muted">Ask about algorithms, OS, DBMS, networks.</p>
-                ) : (
-                  chat.map((message) => (
-                    <p
-                      key={message.id}
-                      className={`whitespace-pre-wrap ${message.role === "user" ? "text-muted" : "text-fg"}`}
-                    >
-                      {message.role === "user" ? "You" : "ATLAS"} — {visibleChat(message.content)}
-                    </p>
-                  ))
-                )}
-              </div>
-              {chatFiles.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {chatFiles.map((file) => (
-                    <button
-                      key={file.id}
-                      type="button"
-                      className="inline-flex min-h-9 items-center gap-2 border border-border px-2 text-xs text-muted"
-                      onClick={() => setChatFiles((rows) => rows.filter((item) => item.id !== file.id))}
-                    >
-                      {file.name}
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <input
-                type="file"
-                multiple
-                accept={FILE_ACCEPT}
-                className="block w-full text-sm text-muted"
-                onChange={(event) => {
-                  const list = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  void run(() => addUploads(list, chatFiles, setChatFiles));
-                }}
-              />
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  className={inputClass}
-                  placeholder="Ask ATLAS"
-                  value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    void run(sendChat);
-                  }}
-                />
-                <PrimaryButton disabled={busy} onClick={() => void run(sendChat)}>
-                  Send
-                </PrimaryButton>
-                <GhostButton
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await clearChat();
-                      setChat([]);
-                    })
-                  }
-                >
-                  Clear
-                </GhostButton>
-              </div>
-            </Card>
-            <Card className="space-y-3">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Notes</div>
-              <textarea
-                className={`${inputClass} min-h-32 py-2`}
-                placeholder="Paste lecture notes, or attach the file"
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-              />
-              {noteFiles.length > 0 ? (
-                <div className="flex flex-wrap gap-2">
-                  {noteFiles.map((file) => (
-                    <button
-                      key={file.id}
-                      type="button"
-                      className="inline-flex min-h-9 items-center gap-2 border border-border px-2 text-xs text-muted"
-                      onClick={() => setNoteFiles((rows) => rows.filter((item) => item.id !== file.id))}
-                    >
-                      {file.name}
-                      <span aria-hidden="true">×</span>
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <input
-                type="file"
-                multiple
-                accept={FILE_ACCEPT}
-                className="block w-full text-sm text-muted"
-                onChange={(event) => {
-                  const list = Array.from(event.target.files ?? []);
-                  event.target.value = "";
-                  void run(() => addUploads(list, noteFiles, setNoteFiles));
-                }}
-              />
-              <PrimaryButton
-                disabled={busy}
+              </Field>
+              <button
+                type="button"
+                aria-label="Delete course"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center text-muted hover:text-fg"
                 onClick={() =>
                   run(async () => {
-                    const files = noteFiles.map(({ name, kind, text, mime, data }) => ({
-                      name,
-                      kind,
-                      text,
-                      mime,
-                      data,
-                    }));
-                    const result = await summarizeNotes({ data: { notes, files } });
-                    if (!result.ok) setError(result.error);
-                    else setSummary(result.text);
+                    await deleteCourse({ data: row.id });
+                    setCourses((rows) => rows.filter((item) => item.id !== row.id));
                   })
                 }
               >
-                Summarize
-              </PrimaryButton>
-              {summary ? <p className="whitespace-pre-wrap text-sm text-fg">{summary}</p> : null}
+                <Trash2 className="size-4" />
+              </button>
             </Card>
-            <Card className="space-y-3">
-              <div className="text-xs tracking-[0.16em] text-muted uppercase">Study plan</div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block space-y-1">
-                  <span className="text-xs tracking-[0.16em] text-muted uppercase">Days</span>
-                  <input
-                    className={inputClass}
-                    type="number"
-                    min={1}
-                    max={90}
-                    value={planDays}
-                    onChange={(event) => {
-                      setPlanUntil("");
-                      setPlanDays(Number(event.target.value));
-                    }}
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-xs tracking-[0.16em] text-muted uppercase">Or finish by</span>
-                  <input
-                    className={inputClass}
-                    type="date"
-                    value={planUntil}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setPlanUntil(value);
-                      if (!value) return;
-                      const left = daysUntil(value);
-                      if (left < 1) {
-                        setError("That date has already passed.");
-                        return;
-                      }
-                      if (left > 90) {
-                        setError("Keep the plan inside 90 days.");
-                        return;
-                      }
-                      setError("");
-                      setPlanDays(Math.min(90, left));
-                    }}
-                  />
-                </label>
-              </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  className={inputClass}
-                  placeholder="Add a topic"
-                  value={topicDraft}
-                  onChange={(event) => setTopicDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    addTopic();
-                  }}
-                />
-                <GhostButton onClick={addTopic}>Add</GhostButton>
-              </div>
-              {topics.length > 0 ? (
-                <div className="space-y-1">
-                  {topics.map((topic, index) => (
-                    <div key={`${topic}-${index}`} className="flex items-center justify-between gap-3 text-sm">
-                      <span>
-                        {index + 1}. {topic}
-                      </span>
-                      <button
-                        type="button"
-                        className="inline-flex min-h-9 items-center text-xs tracking-[0.12em] text-muted uppercase"
-                        onClick={() => setTopics((rows) => rows.filter((_, item) => item !== index))}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
+          ))}
+        </div>
+      ) : null}
+
+      {!loading && tab === "ai" ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card className="space-y-3 lg:col-span-2">
+            <h2 className="tool-title"><Sparkles size={20} />Ask anything</h2>
+            <p className="text-sm text-muted">Attach a PDF, PowerPoint, Word file, text, or a photo.</p>
+            <div className="chat-log space-y-3">
+              {chat.length === 0 ? (
+                <div className="grid h-full place-content-center justify-items-center gap-3 text-center">
+                  <Orbit size={42} strokeWidth={1.3} className="text-primary" />
+                  <h3 className="text-xl font-semibold">Ask ATLAS</h3>
+                  <p className="max-w-sm text-muted">Ask about a topic or attach your study material.</p>
                 </div>
               ) : (
-                <p className="text-sm text-muted">Add the topics this plan has to cover.</p>
+                chat.map((message) => (
+                  <p
+                    key={message.id}
+                    className={`whitespace-pre-wrap ${message.role === "user" ? "ml-auto bg-primary/10" : "bg-surface-2"}`}
+                  >
+                    <strong className="mb-1 block text-xs text-primary">{message.role === "user" ? "You" : "ATLAS"}</strong>
+                    {visibleChat(message.content)}
+                  </p>
+                ))
               )}
-              <PrimaryButton
+            </div>
+            {chatFiles.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {chatFiles.map((file) => (
+                  <button
+                    key={file.id}
+                    type="button"
+                    className="inline-flex min-h-9 items-center gap-2 border border-border px-2 text-xs text-muted"
+                    onClick={() => setChatFiles((rows) => rows.filter((item) => item.id !== file.id))}
+                  >
+                    {file.name}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <input
+              type="file"
+              multiple
+              accept={FILE_ACCEPT}
+              className="block w-full text-sm text-muted"
+              onChange={(event) => {
+                const list = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                void run(() => addUploads(list, chatFiles, setChatFiles));
+              }}
+            />
+            <div className="chat-compose">
+              <input
+                className={inputClass}
+                placeholder="Ask ATLAS"
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  void run(sendChat);
+                }}
+              />
+              <PrimaryButton disabled={busy} onClick={() => void run(sendChat)}>
+                <Send size={16} /> Send
+              </PrimaryButton>
+              <GhostButton
                 disabled={busy}
                 onClick={() =>
                   run(async () => {
-                    const result = await makeStudyPlan({ data: { days: planDays, until: planUntil, topics } });
-                    if (!result.ok) setError(result.error);
-                    else setPlan(result.text);
+                    await clearChat();
+                    setChat([]);
                   })
                 }
               >
-                Plan
-              </PrimaryButton>
-              {plan ? <p className="whitespace-pre-wrap text-sm text-fg">{plan}</p> : null}
-            </Card>
-          </div>
-        ) : null}
-
-        {!loading && tab === "settings" ? (
-          <div className="max-w-xl space-y-4">
+                Clear
+              </GhostButton>
+            </div>
+          </Card>
           <Card className="space-y-3">
-            <h2 className="text-3xl font-medium tracking-tight">Your AI key</h2>
+            <h2 className="tool-title"><NotebookPen size={20} />Notes</h2>
+            <textarea
+              className={`${inputClass} min-h-32 py-2`}
+              placeholder="Paste lecture notes, or attach the file"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+            {noteFiles.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {noteFiles.map((file) => (
+                  <button
+                    key={file.id}
+                    type="button"
+                    className="inline-flex min-h-9 items-center gap-2 border border-border px-2 text-xs text-muted"
+                    onClick={() => setNoteFiles((rows) => rows.filter((item) => item.id !== file.id))}
+                  >
+                    {file.name}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <input
+              type="file"
+              multiple
+              accept={FILE_ACCEPT}
+              className="block w-full text-sm text-muted"
+              onChange={(event) => {
+                const list = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                void run(() => addUploads(list, noteFiles, setNoteFiles));
+              }}
+            />
+            <PrimaryButton
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const files = noteFiles.map(({ name, kind, text, mime, data }) => ({
+                    name,
+                    kind,
+                    text,
+                    mime,
+                    data,
+                  }));
+                  const result = await summarizeNotes({ data: { notes, files } });
+                  if (!result.ok) setError(result.error);
+                  else setSummary(result.text);
+                })
+              }
+            >
+              Summarize
+            </PrimaryButton>
+            {summary ? <p className="whitespace-pre-wrap text-sm text-fg">{summary}</p> : null}
+          </Card>
+          <Card className="space-y-3">
+            <h2 className="tool-title"><CalendarDays size={20} />Study plan</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-muted">Days</span>
+                <input
+                  className={inputClass}
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={planDays}
+                  onChange={(event) => {
+                    setPlanUntil("");
+                    setPlanDays(Number(event.target.value));
+                  }}
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm font-medium text-muted">Or finish by</span>
+                <input
+                  className={inputClass}
+                  type="date"
+                  value={planUntil}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setPlanUntil(value);
+                    if (!value) return;
+                    const left = daysUntil(value);
+                    if (left < 1) {
+                      setError("That date has already passed.");
+                      return;
+                    }
+                    if (left > 90) {
+                      setError("Keep the plan inside 90 days.");
+                      return;
+                    }
+                    setError("");
+                    setPlanDays(Math.min(90, left));
+                  }}
+                />
+              </label>
+            </div>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                className={inputClass}
+                placeholder="Add a topic"
+                value={topicDraft}
+                onChange={(event) => setTopicDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.preventDefault();
+                  addTopic();
+                }}
+              />
+              <GhostButton onClick={addTopic}>Add</GhostButton>
+            </div>
+            {topics.length > 0 ? (
+              <div className="space-y-1">
+                {topics.map((topic, index) => (
+                  <div key={`${topic}-${index}`} className="flex items-center justify-between gap-3 text-sm">
+                    <span>
+                      {index + 1}. {topic}
+                    </span>
+                    <button
+                      type="button"
+                      className="inline-flex min-h-9 items-center text-xs tracking-[0.12em] text-muted uppercase"
+                      onClick={() => setTopics((rows) => rows.filter((_, item) => item !== index))}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted">Add the topics this plan has to cover.</p>
+            )}
+            <PrimaryButton
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  const result = await makeStudyPlan({ data: { days: planDays, until: planUntil, topics } });
+                  if (!result.ok) setError(result.error);
+                  else setPlan(result.text);
+                })
+              }
+            >
+              Plan
+            </PrimaryButton>
+            {plan ? <p className="whitespace-pre-wrap text-sm text-fg">{plan}</p> : null}
+          </Card>
+        </div>
+      ) : null}
+
+      {!loading && tab === "settings" ? (
+        <div className="grid items-start gap-4 lg:grid-cols-[1.2fr_1fr]">
+          <Card className="space-y-3">
+            <h2 className="tool-title"><KeyRound size={20} />Your AI key</h2>
             <p className="text-sm text-muted">
               If you save a key, your chats bill that key. Clear it and ATLAS uses the shared key
               {sharedAvailable ? ", which is set." : ", which is not set yet."}
               {hasPersonal && personalHint ? ` Your key ends in ${personalHint}.` : ""}
             </p>
-            <input
-              className={inputClass}
-              value={endpoint}
-              onChange={(event) => setEndpoint(event.target.value)}
-              placeholder="https://openrouter.ai/api/v1"
-            />
-            <input
-              className={inputClass}
-              value={model}
-              onChange={(event) => setModel(event.target.value)}
-              placeholder="openai/gpt-4o-mini"
-            />
-            <input
-              className={inputClass}
-              type="password"
-              value={apiKey}
-              onChange={(event) => setApiKey(event.target.value)}
-              placeholder={hasPersonal ? "Paste a new key to replace it" : "Paste your key"}
-              autoComplete="off"
-            />
+            <Field label="API endpoint">
+              <input
+                className={inputClass}
+                value={endpoint}
+                onChange={(event) => setEndpoint(event.target.value)}
+                placeholder="https://openrouter.ai/api/v1"
+              />
+            </Field>
+            <Field label="Model">
+              <input
+                className={inputClass}
+                value={model}
+                onChange={(event) => setModel(event.target.value)}
+                placeholder="openai/gpt-4o-mini"
+              />
+            </Field>
+            <Field label="API key">
+              <input
+                className={inputClass}
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                placeholder={hasPersonal ? "Paste a new key to replace it" : "Paste your key"}
+                autoComplete="off"
+              />
+            </Field>
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -1645,7 +1620,7 @@ export function CadetApp({ displayName }: { displayName: string }) {
             </PrimaryButton>
           </Card>
           <Card className="space-y-3">
-            <h2 className="text-3xl font-medium tracking-tight">PULSE</h2>
+            <h2 className="tool-title"><Activity size={20} />PULSE</h2>
             <p className="text-sm text-muted">
               A quiet record of finished work, recorded focus, and anything still unfinished. Turning it off only hides that layer.
             </p>
@@ -1662,18 +1637,8 @@ export function CadetApp({ displayName }: { displayName: string }) {
               Show PULSE
             </label>
           </Card>
-          </div>
-        ) : null}
-      </main>
-      <FocusDock
-        courses={courses}
-        assignments={assignments}
-        active={focusActive}
-        recent={focusRecent}
-        onChange={() => {
-          refresh().catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load"));
-        }}
-      />
-    </div>
+        </div>
+      ) : null}
+    </BoardShell>
   );
 }

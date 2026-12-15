@@ -9,7 +9,8 @@ import {
   saveSharedAi,
   setCadetDisabled,
 } from "@/lib/atlas/server";
-import { Card, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
+import { KeyRound, LogOut, Ticket, UsersRound } from "lucide-react";
+import { Brand, Card, GhostButton, Notice, PrimaryButton, inputClass } from "./ui";
 
 type Invite = {
   id: string;
@@ -72,37 +73,32 @@ export function AdminApp() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-border">
+      <header className="border-b border-border bg-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
-          <div>
-            <div className="text-sm font-medium tracking-[0.28em]">ATLAS</div>
-            <div className="mt-1 text-xs tracking-[0.16em] text-muted uppercase">Admin</div>
+          <div className="flex items-center gap-3">
+            <Brand />
+            <span className="border-l border-border pl-3 text-sm text-muted">Admin</span>
           </div>
-          <button
-            type="button"
-            onClick={() => signOut("/admin")}
-            className="min-h-11 px-1 text-xs tracking-[0.16em] uppercase"
-          >
-            Sign out
+          <button type="button" onClick={() => signOut("/admin")} className="icon-button px-2" aria-label="Sign out">
+            <LogOut size={18} /><span className="ml-2 hidden text-sm sm:inline">Sign out</span>
           </button>
         </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4">
+        <nav aria-label="Admin" className="mx-auto flex max-w-5xl gap-2 overflow-x-auto px-3 pb-3">
           {(
             [
-              ["invites", "Invites"],
-              ["cadets", "Cadets"],
-              ["key", "Shared key"],
+              ["invites", "Invites", Ticket],
+              ["cadets", "Cadets", UsersRound],
+              ["key", "Shared key", KeyRound],
             ] as const
-          ).map(([id, label]) => (
+          ).map(([id, label, Icon]) => (
             <button
               key={id}
               type="button"
               onClick={() => setPanel(id)}
-              className={`min-h-11 border-b px-3 text-xs tracking-[0.16em] uppercase ${
-                panel === id ? "border-fg text-fg" : "border-transparent text-muted"
-              }`}
+              aria-current={panel === id ? "page" : undefined}
+              className="nav-item shrink-0 gap-2 px-2 text-sm sm:px-4"
             >
-              {label}
+              <Icon size={17} className="hidden min-[375px]:block" /> {label}
             </button>
           ))}
         </nav>
@@ -116,7 +112,7 @@ export function AdminApp() {
         {panel === "invites" ? (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="text-4xl font-medium tracking-tight">Invite codes</h1>
+              <h1 className="text-3xl font-semibold tracking-tight">Invite codes</h1>
               <PrimaryButton
                 disabled={busy}
                 onClick={() =>
@@ -133,7 +129,7 @@ export function AdminApp() {
             {freshCode ? (
               <Card>
                 <div className="text-xs tracking-[0.16em] text-muted uppercase">New code</div>
-                <p className="mt-2 text-4xl font-medium tracking-[0.18em] text-fg">{freshCode}</p>
+                <p className="my-3 font-mono text-2xl tracking-widest text-primary sm:text-4xl">{freshCode}</p>
                 <GhostButton
                   onClick={() => {
                     void navigator.clipboard?.writeText(freshCode);
@@ -147,7 +143,7 @@ export function AdminApp() {
             {invites.map((invite) => (
               <Card key={invite.id} className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-2xl font-medium tracking-[0.16em]">{invite.code}</div>
+                  <div className="font-mono text-lg tracking-widest">{invite.code}</div>
                   <p className="text-sm text-muted">
                     {invite.used_name
                       ? `Used by ${invite.used_name}`
@@ -177,7 +173,7 @@ export function AdminApp() {
 
         {panel === "cadets" ? (
           <div className="space-y-4">
-            <h1 className="text-4xl font-medium tracking-tight">Cadets</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">Cadets</h1>
             {cadets.length === 0 ? <p className="text-sm text-muted">Nobody has signed up yet.</p> : null}
             {cadets.map((cadet) => (
               <Card key={cadet.user_id} className="space-y-3">
@@ -275,13 +271,13 @@ export function AdminApp() {
 
         {panel === "key" ? (
           <Card className="max-w-xl space-y-3">
-            <h1 className="text-4xl font-medium tracking-tight">Shared key</h1>
+            <h1 className="text-3xl font-semibold tracking-tight">Shared key</h1>
             <p className="text-sm text-muted">
               Cadets never see this key. It is used only when they have not saved their own.
               {configured && hint ? ` Current key ends in ${hint}.` : " No shared key yet."}
             </p>
-            <input className={inputClass} value={endpoint} onChange={(event) => setEndpoint(event.target.value)} />
-            <input className={inputClass} value={model} onChange={(event) => setModel(event.target.value)} />
+            <input aria-label="API endpoint" className={inputClass} value={endpoint} onChange={(event) => setEndpoint(event.target.value)} />
+            <input aria-label="Model" className={inputClass} value={model} onChange={(event) => setModel(event.target.value)} />
             <input
               className={inputClass}
               type="password"

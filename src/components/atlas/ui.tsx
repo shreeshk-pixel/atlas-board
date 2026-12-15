@@ -1,12 +1,71 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 
-export const inputClass =
-  "w-full min-h-11 rounded-none border-0 border-b border-border bg-transparent px-0 text-base text-fg outline-none placeholder:text-muted focus:border-fg";
+export const inputClass = "control";
+
+export function Brand() {
+  return <span className="brand"><img src="/favicon.svg" alt="" width="34" height="34" />ATLAS</span>;
+}
+
+export function LoadingBoard() {
+  return (
+    <main className="grid min-h-screen place-items-center" role="status" aria-label="Opening ATLAS">
+      <div>
+        <Brand />
+        <div className="focus-line mt-5" />
+      </div>
+    </main>
+  );
+}
+
+export function AccessLayout({ children }: { children: ReactNode }) {
+  return (
+    <main className="access">
+      <div className="vista"><Brand /></div>
+      <div className="access-body">{children}</div>
+    </main>
+  );
+}
+
+export function PasswordField({ label, value, onChange, create = false }: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  create?: boolean;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="relative">
+      <Field label={label}>
+        <span className="icon-field">
+          <LockKeyhole size={17} />
+          <input
+            className="control pr-12"
+            placeholder={label}
+            type={visible ? "text" : "password"}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            autoComplete={create ? "new-password" : "current-password"}
+            required
+          />
+        </span>
+      </Field>
+      <button
+        type="button"
+        className="icon-button absolute bottom-1 right-1"
+        aria-label={visible ? "Hide password" : "Show password"}
+        onClick={() => setVisible(!visible)}
+      >
+        {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+      </button>
+    </div>
+  );
+}
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block space-y-2">
-      <span className="text-xs tracking-[0.16em] text-muted uppercase">{label}</span>
+      <span className="text-sm font-medium">{label}</span>
       {children}
     </label>
   );
@@ -28,7 +87,7 @@ export function PrimaryButton({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-11 items-center justify-center bg-fg px-5 text-sm font-medium tracking-[0.14em] text-bg uppercase disabled:opacity-40"
+      className="action primary"
     >
       {children}
     </button>
@@ -51,11 +110,7 @@ export function GhostButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className={`inline-flex min-h-11 items-center justify-center border px-5 text-sm font-medium tracking-[0.14em] uppercase disabled:opacity-40 ${
-        tone === "accent"
-          ? "border-fg text-fg hover:bg-fg hover:text-bg"
-          : "border-border text-fg hover:border-fg"
-      }`}
+      className={`action ${tone === "accent" ? "danger" : ""}`}
     >
       {children}
     </button>
@@ -64,7 +119,7 @@ export function GhostButton({
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`border border-border bg-bg p-5 sm:p-6 ${className}`}>
+    <section className={`panel p-4 sm:p-5 ${className}`}>
       {children}
     </section>
   );
@@ -72,15 +127,15 @@ export function Card({ children, className = "" }: { children: ReactNode; classN
 
 export function Notice({ children }: { children: ReactNode }) {
   return (
-    <p className="border border-border px-3 py-2 text-sm text-fg">{children}</p>
+    <p role="alert" className="notice">{children}</p>
   );
 }
 
 export function Mark({ kicker, title }: { kicker: string; title: string }) {
   return (
     <div>
-      <div className="text-xs tracking-[0.22em] text-muted uppercase">{kicker}</div>
-      <h1 className="mt-3 text-6xl font-medium leading-none tracking-tight text-fg">{title}</h1>
+      <div className="eyebrow">{kicker}</div>
+      <h1 className="mt-2 text-4xl font-semibold tracking-tight">{title}</h1>
     </div>
   );
 }
