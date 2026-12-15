@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="50" viewBox="0 0 218 50" role="img" aria-label="Download Windows EXE">
+  <rect x=".5" y=".5" width="217" height="49" rx="11" fill="#161b29" stroke="#424b60"/>
+  <g transform="translate(15 13)" fill="#ffae78"><path d="M1 4 10 2.8v8.4H1zm10.6-1.4L23 1v10.2H11.6zM1 12.8h9v8.4L1 20zm10.6 0H23V23l-11.4-1.6z"/></g>
+  <text x="51" y="31" font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="16" fill="#fafaff">Windows EXE</text>
+  <path d="M192 16v13m-5-5 5 5 5-5m-12 7v3h14v-3" stroke="#ffae78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>
